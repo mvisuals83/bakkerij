@@ -685,10 +685,11 @@
            5 ladingen, met minder ladingen wordt de tabel smaller i.p.v. uitgerekt. */
         .zonder-l3 .col-l3, .zonder-l4 .col-l4, .zonder-l5 .col-l5, .zonder-l6 .col-l6 { display: none; }
         #page-planning.zonder-l5 .lading-item.l5-ghost { display: block; }
-        .lading-header { display: flex; align-items: center; justify-content: space-between; }
-        .lading-knoppen { display: flex; gap: 6px; }
+        /* + / − staan rechts in de balk "GROEP A — Pistolets" (eigenaar: bovenaan, niet
+           onderaan). Negatieve marge: de balk wordt er niet hoger door. */
+        .lading-knoppen { display: flex; gap: 6px; margin: -4px 0 -4px auto; }
         .lading-knoppen button {
-            width: 30px; height: 30px; padding: 0; line-height: 1; cursor: pointer;
+            width: 28px; height: 28px; padding: 0; line-height: 1; cursor: pointer;
             border-radius: var(--radius-sm); border: 1px solid var(--border-light);
             background: var(--bg-dark); color: var(--text-primary); font-size: 1.1rem; font-weight: 700;
         }
@@ -1057,7 +1058,7 @@
             </div>
             
             <div class="group-card">
-                <div class="group-header group-a">🔶 GROEP A — Pistolets</div>
+                <div class="group-header group-a"><span>🔶 GROEP A — Pistolets</span><span class="lading-knoppen"><button id="lading-min" onclick="ladingMin()" title="Lege laatste lading verbergen" hidden>−</button><button id="lading-plus" onclick="ladingPlus()" title="Volgende lading tonen">+</button></span></div>
                 <div class="table-wrapper plan-scroll">
                     <table class="planning-table">
                         <thead>
@@ -1081,7 +1082,7 @@
             </div>
             
             <div class="lading-card">
-                <div class="lading-header"><span>📦 Totaal Lading</span><span class="lading-knoppen"><button id="lading-min" onclick="ladingMin()" title="Lege laatste lading verbergen" hidden>−</button><button id="lading-plus" onclick="ladingPlus()" title="Volgende lading tonen">+</button></span></div>
+                <div class="lading-header">📦 Totaal Lading</div>
                 <div class="lading-grid">
                     <div class="lading-item"><div class="label">L1</div><div class="value" id="lading-l1">0</div></div>
                     <div class="lading-item"><div class="label">L2</div><div class="value" id="lading-l2">0</div></div>
@@ -6648,7 +6649,7 @@
         // Handmatig ophogen bij elke wijziging. Samen met de datum van het bestand
         // zelf zie je in Instellingen meteen of je telefoon de nieuwe versie al
         // binnen heeft, of dat je nog even op de cache moet wachten.
-        const APP_VERSIE = 'v2026-11-30.2';
+        const APP_VERSIE = 'v2026-11-30.3';
 
         function toonVersie() {
             const el = document.getElementById('app-versie');
