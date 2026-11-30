@@ -587,7 +587,7 @@
         /* Planning-tab: Groep A en B scrollen samen (U2, 15-11-2026). Dat werkt alleen als
            de kolommen in beide tabellen exact even breed zijn, anders staat "L3 onder L3"
            na het scrollen toch scheef. Vaste indeling: productkolom en Sug een vaste
-           breedte, de rest (Totaal, L1-L5) verdeelt de overige ruimte gelijk. */
+           breedte, de rest (Totaal, L1-L6) verdeelt de overige ruimte gelijk. */
         #page-planning .planning-table { table-layout: fixed; }
         #page-planning .planning-table th:nth-child(1) { width: 82px; }
         #page-planning .planning-table th:nth-child(2) { width: 34px; }
@@ -675,7 +675,11 @@
         .lading-header { font-weight: 600; margin-bottom: 10px; font-size: 0.9rem; }
         
         .lading-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-        
+        .lading-grid.met-l6 { grid-template-columns: repeat(6, 1fr); }
+        /* L6 (30-11-2026): alleen in beeld als er iets in staat. Anders verborgen:
+           de invoervelden bestaan wel (waarde 0), zodat opslaan gewoon l6 = 0 bewaart. */
+        .zonder-l6 .col-l6 { display: none; }
+
         .lading-item {
             text-align: center; padding: 8px 4px;
             background: var(--bg-dark); border-radius: var(--radius-sm);
@@ -1003,7 +1007,7 @@
     </nav>
     
     <main class="main">
-        <div class="page active" id="page-planning">
+        <div class="page active zonder-l6" id="page-planning">
             <div class="planning-header">
                 <div class="planning-header-top">
                     <div class="date-nav">
@@ -1038,7 +1042,7 @@
                 <div class="table-wrapper plan-scroll">
                     <table class="planning-table">
                         <thead>
-                            <tr><th>Product</th><th>Sug</th><th class="totaal-col">Totaal</th><th>L1</th><th>L2</th><th>L3</th><th>L4</th><th>L5</th></tr>
+                            <tr><th>Product</th><th>Sug</th><th class="totaal-col">Totaal</th><th>L1</th><th>L2</th><th>L3</th><th>L4</th><th>L5</th><th class="col-l6">L6</th></tr>
                         </thead>
                         <tbody id="group-a-body"></tbody>
                     </table>
@@ -1050,7 +1054,7 @@
                 <div class="table-wrapper plan-scroll">
                     <table class="planning-table">
                         <thead>
-                            <tr><th>Product</th><th>Sug</th><th class="totaal-col">Totaal</th><th>L1</th><th>L2</th><th>L3</th><th>L4</th><th>L5</th></tr>
+                            <tr><th>Product</th><th>Sug</th><th class="totaal-col">Totaal</th><th>L1</th><th>L2</th><th>L3</th><th>L4</th><th>L5</th><th class="col-l6">L6</th></tr>
                         </thead>
                         <tbody id="group-b-body"></tbody>
                     </table>
@@ -1065,7 +1069,8 @@
                     <div class="lading-item"><div class="label">L3</div><div class="value" id="lading-l3">0</div></div>
                     <div class="lading-item"><div class="label">L4</div><div class="value" id="lading-l4">0</div></div>
                     <div class="lading-item"><div class="label">L5</div><div class="value" id="lading-l5">0</div></div>
-                </div>
+                    <div class="lading-item col-l6"><div class="label">L6</div><div class="value" id="lading-l6">0</div></div>
+</div>
             </div>
             
             <div class="reference-card">
@@ -2963,6 +2968,22 @@
         // Een feestdag op een weekdag gedraagt zich als ZONDAG (open tot 13u, zelfde
         // batchpatroon) — eigenaars planden feestdagen al handmatig volgens het
         // zondag-skip-patroon (zie bv. 14 mei '26: B in L1+L3, niet L2).
+        // Kerstavond/oudejaar (30-11-2026): een SPECIALE dag (SETTINGS.speciaal, open tot
+        // 17u30, alle ladingen nodig) verdeelt NOOIT als zondag, ook niet met het label
+        // Feestdag (zo stond 24/12/2025 er wel). Anders kapt de 4-ladingen-trim Groep B af
+        // van 80 naar 30 platen. Echte feestdagen (dicht om 13u) blijven als zondag verdelen.
+        // Raakt alleen de VERDELING; de suggestie keek op een speciale dag al niet naar het label.
+        function feestdagVerdeling(date, ev) {
+            return isFeestEv(ev) && !speciaalVoor(formatDateISO(date));
+        }
+        // Ladingen die vandaag fysiek niet kunnen op 0 zetten. Zondag/feestdag (dicht om 13u):
+        // L6 nooit, L5 alleen met een 3e rijskast.
+        function sluitLadingen(limits, zondagUren, fourBatch) {
+            if (fourBatch) limits[4] = 0;
+            if (zondagUren) limits[5] = 0;
+            return limits;
+        }
+
         function getSkipBBatches(date, feestdag) {
             const day = date.getDay(); // 0=Sun, 6=Sat
             const key = day === 6 ? 'sat'
@@ -2994,29 +3015,29 @@
             //   - Shared batch (both groups present): each group capped to its own oven
             //   - For B in a skipped batch: 0 (B is the one being skipped)
             if (!isWeekendDay) {
-                return [50, 50, 0, 0, 0]; // Weekday: per-product split, no group cap needed
+                return [50, 50, 0, 0, 0, 0]; // Weekday: per-product split, no group cap needed
             }
             const skip = (b) => skipBatches.includes(b);
             if (isGroupA) {
-                return [1,2,3,4,5].map(b => skip(b) ? planBatchCap() : planOvenCap(true));
+                return [1,2,3,4,5,6].map(b => skip(b) ? planBatchCap() : planOvenCap(true));
             } else {
-                return [1,2,3,4,5].map(b => skip(b) ? 0 : planOvenCap(false));
+                return [1,2,3,4,5,6].map(b => skip(b) ? 0 : planOvenCap(false));
             }
         }
         
         function distributeGroupToBatches(groupTotaal, limits) {
             // Distribute group total across batches according to limits
-            const batches = [0, 0, 0, 0, 0];
+            const batches = [0, 0, 0, 0, 0, 0];
             let remaining = groupTotaal;
-            
-            for (let i = 0; i < 5 && remaining > 0; i++) {
+
+            for (let i = 0; i < 6 && remaining > 0; i++) {
                 batches[i] = Math.min(remaining, limits[i]);
                 remaining -= batches[i];
             }
             
             // OPTIMIZATION: Move small remainders (1-3 plates) from later batches to earlier ones
             // This avoids wasting energy on nearly-empty batches
-            for (let late = 4; late >= 2; late--) {
+            for (let late = 5; late >= 2; late--) {
                 if (batches[late] > 0 && batches[late] <= 3) {
                     // Try to move these plates to an earlier batch that has room
                     for (let early = 0; early < late; early++) {
@@ -3039,12 +3060,12 @@
             const result = {};
             
             products.forEach(p => {
-                result[p.id] = [0, 0, 0, 0, 0];
+                result[p.id] = [0, 0, 0, 0, 0, 0];
             });
             
             if (groupTotaal === 0) return result;
             
-            for (let batch = 0; batch < 5; batch++) {
+            for (let batch = 0; batch < 6; batch++) {
                 const batchTotal = groupBatches[batch];
                 if (batchTotal === 0) continue;
                 
@@ -3206,13 +3227,15 @@
             // Dagtype NA het zetten van de event-dropdown bepalen: een feestdag op een
             // weekdag verdeelt als een ZONDAG (weekend-algoritme, zondag-skips) — de
             // 2-batch weekdagsplit past niet bij een dag met zondag-volume.
-            const feestdag = isFeestEv(eventSelect?.value);
+            // feestdagVerdeling: Feestdag-label, behalve op een speciale dag (kerstavond/oudejaar).
+            const feestdag = feestdagVerdeling(currentDate, eventSelect?.value);
             const weekend = isWeekend(currentDate) || feestdag;
             const skipBatches = getSkipBBatches(currentDate, feestdag);
             // Zondag + feestdag sluiten om 13u: met 2 rijskasten zijn maar 4 batches
             // haalbaar (L5 = 0). Na aankoop van een 3e rijskast: toggle "3e rijskast"
-            // in Instellingen → Capaciteit aan en L5 doet weer gewoon mee.
-            const fourBatch = (feestdag || currentDate.getDay() === 0) && !SETTINGS.extraRijskast;
+            // in Instellingen → Capaciteit aan en L5 doet weer gewoon mee. L6 nooit.
+            const zondagUren = feestdag || currentDate.getDay() === 0;
+            const fourBatch = zondagUren && !SETTINGS.extraRijskast;
 
             // Build display data for each product
             const displayData = {};
@@ -3266,7 +3289,7 @@
                     displayData[p.id] = {
                         sug,
                         totaal: 0,
-                        batches: [0, 0, 0, 0, 0],
+                        batches: [0, 0, 0, 0, 0, 0],
                         outOfStock: true
                     };
                     return;
@@ -3280,7 +3303,7 @@
                         displayData[p.id] = {
                             sug,
                             totaal: sessionEdit.totaal,
-                            batches: [sessionEdit.l1, sessionEdit.l2, sessionEdit.l3, sessionEdit.l4, sessionEdit.l5]
+                            batches: [sessionEdit.l1, sessionEdit.l2, sessionEdit.l3, sessionEdit.l4, sessionEdit.l5, sessionEdit.l6 || 0]
                         };
                     } else {
                         // User only edited total - need to distribute
@@ -3299,7 +3322,7 @@
                     displayData[p.id] = {
                         sug,
                         totaal: savedRecord.totaal,
-                        batches: [savedRecord.l1 || 0, savedRecord.l2 || 0, savedRecord.l3 || 0, savedRecord.l4 || 0, savedRecord.l5 || 0]
+                        batches: [savedRecord.l1 || 0, savedRecord.l2 || 0, savedRecord.l3 || 0, savedRecord.l4 || 0, savedRecord.l5 || 0, savedRecord.l6 || 0]
                     };
                 } else {
                     // Use suggestion
@@ -3322,8 +3345,7 @@
             if (fourBatch) {
                 ['A', 'B'].forEach(group => {
                     const products = PRODUCTS.filter(p => p.group === group);
-                    const limits = getGroupBatchLimits(group === 'A', true, skipBatches);
-                    limits[4] = 0;
+                    const limits = sluitLadingen(getGroupBatchLimits(group === 'A', true, skipBatches), zondagUren, fourBatch);
                     const cap = limits.reduce((a, b) => a + b, 0);
                     let total = products.reduce((s, p) => s + displayData[p.id].totaal, 0);
                     const shrinkable = products.filter(p => displayData[p.id].auto && !displayData[p.id].outOfStock);
@@ -3400,19 +3422,18 @@
                     needsCalc.forEach(p => {
                         const tot = displayData[p.id].totaal;
                         if (weekend) {
-                            const limits = getGroupBatchLimits(isGroupA, true, skipBatches);
-                            if (fourBatch) limits[4] = 0;
-                            const occupied = [0, 0, 0, 0, 0];
+                            const limits = sluitLadingen(getGroupBatchLimits(isGroupA, true, skipBatches), zondagUren, fourBatch);
+                            const occupied = [0, 0, 0, 0, 0, 0];
                             products.forEach(o => {
                                 const b = displayData[o.id].batches;
                                 if (o.id === p.id || !b) return;
-                                for (let i = 0; i < 5; i++) occupied[i] += b[i] || 0;
+                                for (let i = 0; i < 6; i++) occupied[i] += b[i] || 0;
                             });
                             const free = limits.map((lim, i) => Math.max(0, lim - occupied[i]));
                             displayData[p.id].batches = distributeSimple(tot, free);
                         } else {
                             const l1 = Math.ceil(tot / 2);
-                            displayData[p.id].batches = [l1, tot - l1, 0, 0, 0];
+                            displayData[p.id].batches = [l1, tot - l1, 0, 0, 0, 0];
                         }
                     });
                 } else {
@@ -3425,8 +3446,7 @@
                     });
                     
                     if (weekend) {
-                        const limits = getGroupBatchLimits(isGroupA, weekend, skipBatches);
-                        if (fourBatch) limits[4] = 0;
+                        const limits = sluitLadingen(getGroupBatchLimits(isGroupA, weekend, skipBatches), zondagUren, fourBatch);
                         const groupBatches = distributeGroupToBatches(groupTotaal, limits);
                         const productBatches = distributeProductsInBatches(products, groupBatches, productTotals, groupTotaal);
                         products.forEach(p => {
@@ -3436,7 +3456,7 @@
                         products.forEach(p => {
                             const tot = displayData[p.id].totaal;
                             const l1 = Math.ceil(tot / 2);
-                            displayData[p.id].batches = [l1, tot - l1, 0, 0, 0];
+                            displayData[p.id].batches = [l1, tot - l1, 0, 0, 0, 0];
                         });
                     }
                 }
@@ -3497,30 +3517,39 @@
             //     zelf wordt NOOIT afgekapt.
             // Zelfde kandidaat-regels als de L1-rebalance: pistolet wit als laatste,
             // en nooit een product volledig uit L2 halen (vers rond de middag).
+            //
+            // Doorschuiven tot L6 (30-11-2026, kerstavond/oudejaar): vroeger stopte dit bij L3,
+            // en een weekdag met ~80 platen Groep B kreeg dan 50 platen in L3. Nu schuift een
+            // te volle lading door naar de volgende (L3 → L4 → L5 → L6), met dezelfde regels
+            // en dezelfde drempel per stap. Elke groep blijft op zijn eigen oven (A en B
+            // delen de lading). Wat in L6 niet past, blijft rood in L6 staan.
+            // Een gewone weekdag (alles past in L1-L3) verloopt precies zoals vroeger.
             if (!weekend) {
                 ['A', 'B'].forEach(group => {
                     const products = PRODUCTS.filter(p => p.group === group);
                     const cap = planOvenCap(group === 'A');   // plangrens, niet de fysieke
                     const minL3 = group === 'A' ? SETTINGS.minL3A : SETTINGS.minL3B;
-                    let sumL2 = products.reduce((s, p) => s + (displayData[p.id].batches[1] || 0), 0);
-                    if (sumL2 - cap < minL3) return; // geen of te kleine overloop
-                    let safety = 50;
-                    while (sumL2 > cap && safety-- > 0) {
-                        // Zelfde recalcIds-bescherming als de L1-rebalance hierboven: deze
-                        // lus mag nooit een handmatig gezette L2 leeghalen en er stilletjes
-                        // een 3e lading voor openen.
-                        let candidates = products.filter(p =>
-                            recalcIds.has(p.id) && p.id !== 'pistolet_wit' && displayData[p.id].batches[1] > 1
-                        );
-                        if (candidates.length === 0) {
-                            candidates = products.filter(p => recalcIds.has(p.id) && displayData[p.id].batches[1] > 1);
+                    for (let van = 1; van < 5; van++) {        // L2→L3, L3→L4, L4→L5, L5→L6
+                        let sum = products.reduce((s, p) => s + (displayData[p.id].batches[van] || 0), 0);
+                        if (sum - cap < minL3) return; // geen of te kleine overloop
+                        let safety = 500;
+                        while (sum > cap && safety-- > 0) {
+                            // Zelfde recalcIds-bescherming als de L1-rebalance hierboven: deze
+                            // lus mag nooit een handmatig gezette lading leeghalen en er
+                            // stilletjes een volgende lading voor openen.
+                            let candidates = products.filter(p =>
+                                recalcIds.has(p.id) && p.id !== 'pistolet_wit' && displayData[p.id].batches[van] > 1
+                            );
+                            if (candidates.length === 0) {
+                                candidates = products.filter(p => recalcIds.has(p.id) && displayData[p.id].batches[van] > 1);
+                            }
+                            if (candidates.length === 0) break;
+                            candidates.sort((a, b) => displayData[b.id].batches[van] - displayData[a.id].batches[van]);
+                            const pick = candidates[0];
+                            displayData[pick.id].batches[van]--;
+                            displayData[pick.id].batches[van + 1]++;
+                            sum--;
                         }
-                        if (candidates.length === 0) break;
-                        candidates.sort((a, b) => displayData[b.id].batches[1] - displayData[a.id].batches[1]);
-                        const pick = candidates[0];
-                        displayData[pick.id].batches[1]--;
-                        displayData[pick.id].batches[2]++;
-                        sumL2--;
                     }
                 });
             }
@@ -3532,7 +3561,7 @@
                 if (batchSum !== data.totaal) {
                     // Adjust last non-zero batch
                     const diff = data.totaal - batchSum;
-                    for (let i = 4; i >= 0; i--) {
+                    for (let i = 5; i >= 0; i--) {
                         if (data.batches[i] > 0 || i === 0) {
                             data.batches[i] += diff;
                             break;
@@ -3553,14 +3582,14 @@
                     return { a, b };
                 };
 
-                const combinedTotals = [0, 0, 0, 0, 0];
+                const combinedTotals = [0, 0, 0, 0, 0, 0];
                 PRODUCTS.forEach(p => {
-                    for (let i = 0; i < 5; i++) {
+                    for (let i = 0; i < 6; i++) {
                         combinedTotals[i] += displayData[p.id].batches[i];
                     }
                 });
 
-                for (let late = 4; late >= 2; late--) {
+                for (let late = 5; late >= 2; late--) {
                     if (combinedTotals[late] > 0 && combinedTotals[late] <= 3) {
                         // Alleen platen van vers berekende verdelingen mogen schuiven.
                         // Opgeslagen/handmatige batches zijn een bewuste keuze van de
@@ -3616,8 +3645,8 @@
                 const products = PRODUCTS.filter(p => p.group === group);
                 
                 let html = '';
-                let totals = { sug: 0, totaal: 0, l1: 0, l2: 0, l3: 0, l4: 0, l5: 0 };
-                
+                let totals = { sug: 0, totaal: 0, l1: 0, l2: 0, l3: 0, l4: 0, l5: 0, l6: 0 };
+
                 products.forEach(p => {
                     const data = displayData[p.id];
                     const oos = !!data.outOfStock;
@@ -3625,7 +3654,7 @@
 
                     totals.sug += data.sug;
                     totals.totaal += data.totaal;
-                    for (let i = 0; i < 5; i++) totals[`l${i+1}`] += data.batches[i];
+                    for (let i = 0; i < 6; i++) totals[`l${i+1}`] += data.batches[i] || 0;
 
                     const badge = oos ? '<span class="oos-badge">UIT</span>'
                                 : data.partialOos ? '<span class="oos-badge partial">DEELS</span>' : '';
@@ -3643,27 +3672,23 @@
                         <td><input type="number" value="${data.batches[2]}" data-id="${p.id}" data-field="l3" onchange="onInput(this)" ${ro}></td>
                         <td><input type="number" value="${data.batches[3]}" data-id="${p.id}" data-field="l4" onchange="onInput(this)" ${ro}></td>
                         <td><input type="number" value="${data.batches[4]}" data-id="${p.id}" data-field="l5" onchange="onInput(this)" ${ro}></td>
+                        <td class="col-l6"><input type="number" value="${data.batches[5] || 0}" data-id="${p.id}" data-field="l6" onchange="onInput(this)" ${ro}></td>
                     </tr>`;
                 });
                 
                 html += `<tr class="total-row">
                     <td>TOTAAL ${group}</td><td>${totals.sug}</td><td class="totaal-col" style="color: var(--accent-cyan);">${totals.totaal}</td>
-                    <td>${totals.l1}</td><td>${totals.l2}</td><td>${totals.l3}</td><td>${totals.l4}</td><td>${totals.l5}</td>
+                    <td>${totals.l1}</td><td>${totals.l2}</td><td>${totals.l3}</td><td>${totals.l4}</td><td>${totals.l5}</td><td class="col-l6">${totals.l6}</td>
                 </tr>`;
                 body.innerHTML = html;
             });
             
+            // L6 alleen tonen als er vandaag iets in staat (eigenaar: weinig cijfers per
+            // scherm). Op kerstavond/oudejaar vult de verdeling L6 zelf, dus dan staat hij er.
+            zetL6Zichtbaar(PRODUCTS.some(p => (displayData[p.id].batches[5] || 0) > 0));
+
             // Update lading totals
-            for (let i = 1; i <= 5; i++) {
-                let total = 0;
-                document.querySelectorAll(`input[data-field="l${i}"]`).forEach(inp => {
-                    total += parseInt(inp.value) || 0;
-                });
-                const el = document.getElementById(`lading-l${i}`);
-                el.textContent = total;
-                el.parentElement.className = 'lading-item' + (total > SETTINGS.batchMax ? ' danger' : total > SETTINGS.batchMax * 0.8 ? ' warning' : '');
-            }
-            updateGhostL5();
+            updateLadingTotals();
 
             applyGroupTotalWarnings();
 
@@ -3692,11 +3717,16 @@
             }
         }
 
+        function zetL6Zichtbaar(toon) {
+            document.getElementById('page-planning')?.classList.toggle('zonder-l6', !toon);
+            document.querySelector('#page-planning .lading-grid')?.classList.toggle('met-l6', !!toon);
+        }
+
         // Simple distribution for single product
         function distributeSimple(totaal, limits) {
-            const batches = [0, 0, 0, 0, 0];
+            const batches = [0, 0, 0, 0, 0, 0];
             let remaining = totaal;
-            for (let i = 0; i < 5 && remaining > 0; i++) {
+            for (let i = 0; i < 6 && remaining > 0; i++) {
                 batches[i] = Math.min(remaining, limits[i]);
                 remaining -= batches[i];
             }
@@ -3830,7 +3860,7 @@
 
             if (!isOos && !isPart) {
                 // → UIT: alles op 0 pinnen
-                planningData[productId] = { totaal: 0, l1: 0, l2: 0, l3: 0, l4: 0, l5: 0, outOfStock: true, partialOos: false };
+                planningData[productId] = { totaal: 0, l1: 0, l2: 0, l3: 0, l4: 0, l5: 0, l6: 0, outOfStock: true, partialOos: false };
             } else if (isOos) {
                 // → DEELS: rij weer actief en bewerkbaar. Geen totaal meezetten, dan vult
                 // renderPlanning de suggestie in en kan de eigenaar er 4 van maken.
@@ -3874,10 +3904,10 @@
                 // een blur/change op het totaalveld (nadat een batch-edit dat veld al
                 // herschreven had) de handmatige batches wiste en alles opnieuw
                 // verdeelde (bug za 11/07/26).
-                const cur = ['l1', 'l2', 'l3', 'l4', 'l5'].map(f =>
-                    parseInt(row.querySelector(`[data-field="${f}"]`).value) || 0);
+                const cur = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6'].map(f =>
+                    parseInt(row.querySelector(`[data-field="${f}"]`)?.value) || 0);
                 if (value === cur.reduce((a, b) => a + b, 0)) {
-                    planningData[id] = { totaal: value, l1: cur[0], l2: cur[1], l3: cur[2], l4: cur[3], l5: cur[4] };
+                    planningData[id] = { totaal: value, l1: cur[0], l2: cur[1], l3: cur[2], l4: cur[3], l5: cur[4], l6: cur[5] };
                 } else {
                     // User changed total - store it, batches will be recalculated
                     planningData[id] = { totaal: value };
@@ -3890,10 +3920,11 @@
                 const l3 = parseInt(row.querySelector('[data-field="l3"]').value) || 0;
                 const l4 = parseInt(row.querySelector('[data-field="l4"]').value) || 0;
                 const l5 = parseInt(row.querySelector('[data-field="l5"]').value) || 0;
-                
+                const l6 = parseInt(row.querySelector('[data-field="l6"]')?.value) || 0;
+
                 planningData[id] = {
-                    totaal: l1 + l2 + l3 + l4 + l5,
-                    l1, l2, l3, l4, l5
+                    totaal: l1 + l2 + l3 + l4 + l5 + l6,
+                    l1, l2, l3, l4, l5, l6
                 };
                 herstelStand();
 
@@ -3922,8 +3953,8 @@
             ['A', 'B'].forEach(group => {
                 const body = document.getElementById(`group-${group.toLowerCase()}-body`);
                 const rows = body.querySelectorAll('tr:not(.total-row)');
-                let totals = { sug: 0, totaal: 0, l1: 0, l2: 0, l3: 0, l4: 0, l5: 0 };
-                
+                let totals = { sug: 0, totaal: 0, l1: 0, l2: 0, l3: 0, l4: 0, l5: 0, l6: 0 };
+
                 rows.forEach(row => {
                     totals.sug += parseInt(row.querySelector('.sug-value')?.textContent) || 0;
                     totals.totaal += parseInt(row.querySelector('[data-field="totaal"]')?.value) || 0;
@@ -3932,6 +3963,7 @@
                     totals.l3 += parseInt(row.querySelector('[data-field="l3"]')?.value) || 0;
                     totals.l4 += parseInt(row.querySelector('[data-field="l4"]')?.value) || 0;
                     totals.l5 += parseInt(row.querySelector('[data-field="l5"]')?.value) || 0;
+                    totals.l6 += parseInt(row.querySelector('[data-field="l6"]')?.value) || 0;
                 });
                 
                 const totalRow = body.querySelector('.total-row');
@@ -3944,20 +3976,25 @@
                     cells[5].textContent = totals.l3;
                     cells[6].textContent = totals.l4;
                     cells[7].textContent = totals.l5;
+                    if (cells[8]) cells[8].textContent = totals.l6;
                 }
             });
             applyGroupTotalWarnings();
         }
         
         function updateLadingTotals() {
-            for (let i = 1; i <= 5; i++) {
+            for (let i = 1; i <= 6; i++) {
                 let total = 0;
                 document.querySelectorAll(`input[data-field="l${i}"]`).forEach(inp => {
                     total += parseInt(inp.value) || 0;
                 });
                 const el = document.getElementById(`lading-l${i}`);
+                if (!el) continue;
                 el.textContent = total;
-                el.parentElement.className = 'lading-item' + (total > SETTINGS.batchMax ? ' danger' : total > SETTINGS.batchMax * 0.8 ? ' warning' : '');
+                // classList i.p.v. className: het L6-vakje draagt ook 'col-l6' (verbergen).
+                const item = el.parentElement;
+                item.classList.toggle('danger', total > SETTINGS.batchMax);
+                item.classList.toggle('warning', total <= SETTINGS.batchMax && total > SETTINGS.batchMax * 0.8);
             }
             updateGhostL5();
         }
@@ -3974,7 +4011,7 @@
             if (!el) return;
             const item = el.parentElement;
             const label = item.querySelector('.label');
-            const feestdag = isFeestEv(document.getElementById('event-select')?.value);
+            const feestdag = feestdagVerdeling(currentDate, document.getElementById('event-select')?.value);
             const fourBatch = (feestdag || currentDate.getDay() === 0) && !SETTINGS.extraRijskast;
             if (!fourBatch) {
                 if (label) label.textContent = 'L5';
@@ -4003,20 +4040,20 @@
 
         function applyGroupTotalWarnings() {
             // Read each group's batch totals from the total row cells.
-            // Cell layout: [0]label [1]sug [2]totaal [3]L1 [4]L2 [5]L3 [6]L4 [7]L5
-            const groupTotals = { A: [0,0,0,0,0], B: [0,0,0,0,0] };
+            // Cell layout: [0]label [1]sug [2]totaal [3]L1 [4]L2 [5]L3 [6]L4 [7]L5 [8]L6
+            const groupTotals = { A: [0,0,0,0,0,0], B: [0,0,0,0,0,0] };
             ['A','B'].forEach(g => {
                 const body = document.getElementById(`group-${g.toLowerCase()}-body`);
                 const totalRow = body?.querySelector('.total-row');
                 if (!totalRow) return;
                 const cells = totalRow.querySelectorAll('td');
-                for (let i = 0; i < 5; i++) {
+                for (let i = 0; i < 6; i++) {
                     groupTotals[g][i] = parseInt(cells[3 + i]?.textContent) || 0;
                 }
             });
 
             // A group sharing a batch with the other group is limited to its own oven.
-            // A group alone in a batch can use both ovens (batchMax).
+            // A group alone in a batch can use both ovens (batchMax) — A and B alike.
             ['A','B'].forEach(g => {
                 const other = g === 'A' ? 'B' : 'A';
                 const ownOven = g === 'A' ? SETTINGS.oven1Max : SETTINGS.oven2Max;
@@ -4024,22 +4061,27 @@
                 const totalRow = body?.querySelector('.total-row');
                 if (!totalRow) return;
                 const cells = totalRow.querySelectorAll('td');
-                for (let i = 0; i < 5; i++) {
+                for (let i = 0; i < 6; i++) {
                     const thisVal = groupTotals[g][i];
                     const otherVal = groupTotals[other][i];
-                    // A alleen in een batch mag beide ovens gebruiken (batchMax);
-                    // B is ALTIJD op zijn eigen oven gecapt — 19 stokbrood in L4
-                    // bleef op 11/07/26 onterecht zonder rode markering.
+                    // Rood = een OVEN is overladen (eigenaar 30-11-2026). Zitten beide groepen
+                    // in de lading, dan heeft elke groep één oven → max = eigen oven
+                    // (B 20 + A 15 = 35 past "op papier" in 32 niet, maar het punt is: B past
+                    // niet in zijn oven). Zit een groep ALLEEN in de lading, dan mag hij beide
+                    // ovens gebruiken → max = batchMax. Geldt voor A én B, elke dag — ook
+                    // de dubbele stokbroodlading met kerst/oudejaar (A overgeslagen).
+                    // (Vroeger was B altijd op zijn eigen oven gecapt, regel van 11/07/26.)
+                    // Alleen de WAARSCHUWING: de automatische verdeling plant B nog steeds
+                    // nooit boven zijn eigen oven.
                     // FYSIEKE grens, bewust niet de plangrens: een 16e plaat die iemand
                     // zelf intypt voor een drukke dag is een afweging, geen fout, en mag
                     // dus niet rood oplichten. Rood = past er echt niet in.
-                    const max = g === 'B' ? ownOven
-                              : (otherVal > 0 ? ownOven : SETTINGS.batchMax);
+                    const max = otherVal > 0 ? ownOven : SETTINGS.batchMax;
                     // Oranje = je zit exact op de fysieke grens en gebruikt dus de topplaat
                     // die in de rijskast uitdroogt. Alleen tonen als we hem juist vrijhouden.
-                    const planMax = g === 'B' ? planOvenCap(false)
-                                  : (otherVal > 0 ? planOvenCap(true) : planBatchCap());
+                    const planMax = otherVal > 0 ? planOvenCap(g === 'A') : planBatchCap();
                     const cell = cells[3 + i];
+                    if (!cell) continue;
                     cell.classList.toggle('cell-over-capacity', thisVal > max);
                     cell.classList.toggle('cell-top-plate',
                         SETTINGS.topPlaatVrij && thisVal <= max && thisVal > planMax);
@@ -4085,16 +4127,17 @@
             const refStatus = dagStatus(dateStr);
             if (refStatus && refStatus.uitv > 0) html += `<div style="margin-bottom: 8px; font-size: 0.75rem; color: var(--accent-orange);">🔥 ${refStatus.uitv} van ${refStatus.n} producten waren uitverkocht — de echte vraag lag toen hoger dan wat hier staat.</div>`;
 
-            // Build table
+            // Build table — L6-kolom alleen als die dag er iets in had.
+            const refL6 = dayData.some(d => (d.l6 || 0) > 0);
             html += `<table class="ref-table">
-                <thead><tr><th>Product</th><th class="totaal-col">Totaal</th><th>Breuk</th><th>L1</th><th>L2</th><th>L3</th><th>L4</th><th>L5</th></tr></thead>
+                <thead><tr><th>Product</th><th class="totaal-col">Totaal</th><th>Breuk</th><th>L1</th><th>L2</th><th>L3</th><th>L4</th><th>L5</th>${refL6 ? '<th>L6</th>' : ''}</tr></thead>
                 <tbody>`;
 
             PRODUCTS.forEach(p => {
                 const data = dayData.find(d => d.product === p.name);
                 if (data) {
                     if (data.out_of_stock) {
-                        html += `<tr><td>${p.short}</td><td colspan="7" style="text-align:center; color: var(--accent-red); font-size: 0.75rem;">UIT VOORRAAD</td></tr>`;
+                        html += `<tr><td>${p.short}</td><td colspan="${refL6 ? 8 : 7}" style="text-align:center; color: var(--accent-red); font-size: 0.75rem;">UIT VOORRAAD</td></tr>`;
                         return;
                     }
                     const breuk = (data.breuk === null || data.breuk === undefined) ? '-' : (data.breuk === 0 && (data.totaal || 0) > 0 ? '0 🔥' : data.breuk);
@@ -4106,7 +4149,7 @@
                         <td>${data.l2 || 0}</td>
                         <td>${data.l3 || 0}</td>
                         <td>${data.l4 || 0}</td>
-                        <td>${data.l5 || 0}</td>
+                        <td>${data.l5 || 0}</td>${refL6 ? `<td>${data.l6 || 0}</td>` : ''}
                     </tr>`;
                 }
             });
@@ -4140,7 +4183,8 @@
                             l2: data.l2 || 0,
                             l3: data.l3 || 0,
                             l4: data.l4 || 0,
-                            l5: data.l5 || 0
+                            l5: data.l5 || 0,
+                            l6: data.l6 || 0
                         };
                     }
                 });
@@ -6245,6 +6289,7 @@
                     l3: parseInt(row.querySelector('[data-field="l3"]').value) || 0,
                     l4: parseInt(row.querySelector('[data-field="l4"]').value) || 0,
                     l5: parseInt(row.querySelector('[data-field="l5"]').value) || 0,
+                    l6: parseInt(row.querySelector('[data-field="l6"]')?.value) || 0,
                     breuk: oos ? null : (existingBreuk[p.name] ?? null),
                     out_of_stock: oos
                 };
@@ -6510,7 +6555,7 @@
         // Handmatig ophogen bij elke wijziging. Samen met de datum van het bestand
         // zelf zie je in Instellingen meteen of je telefoon de nieuwe versie al
         // binnen heeft, of dat je nog even op de cache moet wachten.
-        const APP_VERSIE = 'v2026-11-16.3';
+        const APP_VERSIE = 'v2026-11-30.1';
 
         function toonVersie() {
             const el = document.getElementById('app-versie');
@@ -6743,7 +6788,7 @@
                 .filter(rec => rec.datum === dateStr)
                 .map(rec => ({
                     datum: rec.datum, product: rec.product, totaal: rec.totaal,
-                    l1: rec.l1, l2: rec.l2, l3: rec.l3, l4: rec.l4, l5: rec.l5,
+                    l1: rec.l1, l2: rec.l2, l3: rec.l3, l4: rec.l4, l5: rec.l5, l6: rec.l6 || 0,
                     breuk: rec.breuk, event: rec.event, weather: rec.weather, note: rec.note,
                     out_of_stock: !!rec.out_of_stock,
                     suggestie: rec.suggestie ?? null,
@@ -6758,6 +6803,20 @@
             } catch (e) { error = { message: String(e) }; }
             if (!error) { zetOpenstaand(dateStr, false); return true; }
 
+            // Kolom l6 bestaat pas na de migratie van 30-11-2026 (L6_KOLOM.sql). Mist hij nog,
+            // dan opnieuw zonder l6: de rest van de dag (incl. het totaal) blijft bewaard.
+            if (/l6/i.test(error.message || '')) {
+                const zonderL6 = payload.map(({ l6, ...rest }) => rest);
+                const retry = await supabaseClient.from('planning_data')
+                    .upsert(zonderL6, { onConflict: 'datum,product' });
+                if (!retry.error) {
+                    zetOpenstaand(dateStr, false);
+                    if (!stil && payload.some(r => r.l6 > 0)) showToast('⚠️ Opgeslagen zonder L6 — database mist de kolom l6');
+                    return true;
+                }
+                error = retry.error;
+            }
+
             // De kolommen partial_oos/bestelling bestaan pas na de migratie van 2026-08-13.
             // Draait er nog een database zonder die kolommen, dan zou de héle save stil
             // mislukken (supabase-js gooit niet, hij geeft een error terug — vroeger werd
@@ -6765,7 +6824,7 @@
             // gewone planning in elk geval bewaard blijft, en het duidelijk melden.
             const ontbrekendeKolom = /column|schema|bestelling|partial_oos/i.test(error.message || '');
             if (ontbrekendeKolom) {
-                const kaal = payload.map(({ partial_oos, bestelling, ...rest }) => rest);
+                const kaal = payload.map(({ partial_oos, bestelling, l6, ...rest }) => rest);
                 const retry = await supabaseClient.from('planning_data')
                     .upsert(kaal, { onConflict: 'datum,product' });
                 if (!retry.error) {
