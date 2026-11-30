@@ -503,7 +503,10 @@
             color: var(--text-primary); padding: 6px 10px; border-radius: var(--radius-sm);
             font-size: 0.85rem;
         }
-        
+        /* De keuzelijst mag krimpen (30-11-2026): anders is hij altijd zo breed als de langste
+           optie ("Feestdag + Promo") en duwt de knop "💾 Niet opgeslagen!" over de schermrand. */
+        .planning-header-bottom .event-select { min-width: 0; flex: 0 1 auto; }
+
         .save-btn {
             background: var(--primary-grad);
             border: none; color: var(--on-primary); padding: 8px 16px; border-radius: var(--radius-sm);
@@ -675,10 +678,21 @@
         .lading-header { font-weight: 600; margin-bottom: 10px; font-size: 0.9rem; }
         
         .lading-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-        .lading-grid.met-l6 { grid-template-columns: repeat(6, 1fr); }
-        /* L6 (30-11-2026): alleen in beeld als er iets in staat. Anders verborgen:
-           de invoervelden bestaan wel (waarde 0), zodat opslaan gewoon l6 = 0 bewaart. */
-        .zonder-l6 .col-l6 { display: none; }
+        /* L3-L6 (30-11-2026): alleen in beeld als er iets in staat of als je ze met + opent;
+           L1 en L2 altijd. Verborgen velden bestaan wel (waarde 0), zodat opslaan 0 bewaart.
+           Zondag/feestdag: het L5 🔒-vakje (tekort zonder 3e rijskast) blijft altijd staan.
+           Breedtes zet zetLadingenZichtbaar(): kolommen en vakjes blijven even breed als bij
+           5 ladingen, met minder ladingen wordt de tabel smaller i.p.v. uitgerekt. */
+        .zonder-l3 .col-l3, .zonder-l4 .col-l4, .zonder-l5 .col-l5, .zonder-l6 .col-l6 { display: none; }
+        #page-planning.zonder-l5 .lading-item.l5-ghost { display: block; }
+        .lading-header { display: flex; align-items: center; justify-content: space-between; }
+        .lading-knoppen { display: flex; gap: 6px; }
+        .lading-knoppen button {
+            width: 30px; height: 30px; padding: 0; line-height: 1; cursor: pointer;
+            border-radius: var(--radius-sm); border: 1px solid var(--border-light);
+            background: var(--bg-dark); color: var(--text-primary); font-size: 1.1rem; font-weight: 700;
+        }
+        .lading-knoppen button[hidden] { display: none; }
 
         .lading-item {
             text-align: center; padding: 8px 4px;
@@ -904,8 +918,13 @@
         .range-btn.active { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
         
         @media (max-width: 400px) {
-            .save-btn span { display: none; }
             .planning-table { min-width: 360px; }
+        }
+        /* Op een telefoon alleen 💾 tonen; de kleur zegt de stand (rood = niet opgeslagen,
+           groen = opgeslagen). Was ≤400px; tot 480px (30-11-2026) zodat "Niet opgeslagen!"
+           op een iets bredere telefoon niet meer over de schermrand duwt. */
+        @media (max-width: 480px) {
+            .save-btn span { display: none; }
         }
         /* ===== INLOGSCHERM ===== */
         /* Verschijnt alleen als er geen geldige sessie is. Zolang je ingelogd
@@ -1007,7 +1026,7 @@
     </nav>
     
     <main class="main">
-        <div class="page active zonder-l6" id="page-planning">
+        <div class="page active zonder-l5 zonder-l6" id="page-planning">
             <div class="planning-header">
                 <div class="planning-header-top">
                     <div class="date-nav">
@@ -1042,7 +1061,7 @@
                 <div class="table-wrapper plan-scroll">
                     <table class="planning-table">
                         <thead>
-                            <tr><th>Product</th><th>Sug</th><th class="totaal-col">Totaal</th><th>L1</th><th>L2</th><th>L3</th><th>L4</th><th>L5</th><th class="col-l6">L6</th></tr>
+                            <tr><th>Product</th><th>Sug</th><th class="totaal-col">Totaal</th><th>L1</th><th>L2</th><th class="col-l3">L3</th><th class="col-l4">L4</th><th class="col-l5">L5</th><th class="col-l6">L6</th></tr>
                         </thead>
                         <tbody id="group-a-body"></tbody>
                     </table>
@@ -1054,7 +1073,7 @@
                 <div class="table-wrapper plan-scroll">
                     <table class="planning-table">
                         <thead>
-                            <tr><th>Product</th><th>Sug</th><th class="totaal-col">Totaal</th><th>L1</th><th>L2</th><th>L3</th><th>L4</th><th>L5</th><th class="col-l6">L6</th></tr>
+                            <tr><th>Product</th><th>Sug</th><th class="totaal-col">Totaal</th><th>L1</th><th>L2</th><th class="col-l3">L3</th><th class="col-l4">L4</th><th class="col-l5">L5</th><th class="col-l6">L6</th></tr>
                         </thead>
                         <tbody id="group-b-body"></tbody>
                     </table>
@@ -1062,13 +1081,13 @@
             </div>
             
             <div class="lading-card">
-                <div class="lading-header">📦 Totaal Lading</div>
+                <div class="lading-header"><span>📦 Totaal Lading</span><span class="lading-knoppen"><button id="lading-min" onclick="ladingMin()" title="Lege laatste lading verbergen" hidden>−</button><button id="lading-plus" onclick="ladingPlus()" title="Volgende lading tonen">+</button></span></div>
                 <div class="lading-grid">
                     <div class="lading-item"><div class="label">L1</div><div class="value" id="lading-l1">0</div></div>
                     <div class="lading-item"><div class="label">L2</div><div class="value" id="lading-l2">0</div></div>
-                    <div class="lading-item"><div class="label">L3</div><div class="value" id="lading-l3">0</div></div>
-                    <div class="lading-item"><div class="label">L4</div><div class="value" id="lading-l4">0</div></div>
-                    <div class="lading-item"><div class="label">L5</div><div class="value" id="lading-l5">0</div></div>
+                    <div class="lading-item col-l3"><div class="label">L3</div><div class="value" id="lading-l3">0</div></div>
+                    <div class="lading-item col-l4"><div class="label">L4</div><div class="value" id="lading-l4">0</div></div>
+                    <div class="lading-item col-l5"><div class="label">L5</div><div class="value" id="lading-l5">0</div></div>
                     <div class="lading-item col-l6"><div class="label">L6</div><div class="value" id="lading-l6">0</div></div>
 </div>
             </div>
@@ -3523,15 +3542,25 @@
             // te volle lading door naar de volgende (L3 → L4 → L5 → L6), met dezelfde regels
             // en dezelfde drempel per stap. Elke groep blijft op zijn eigen oven (A en B
             // delen de lading). Wat in L6 niet past, blijft rood in L6 staan.
-            // Een gewone weekdag (alles past in L1-L3) verloopt precies zoals vroeger.
+            //
+            // De drempel (minL3A/minL3B) betekent "een lading starten voor 1-2 platen is het
+            // niet waard". Bakt de ANDERE groep in de volgende lading toch al, dan kost het
+            // niets extra en schuift ook een kleine overloop door (eigenaar 30-11-2026: op
+            // kerstavond stonden 17 pistolets rood in L2 terwijl L3 voor stokbrood toch bakte).
+            // Twee rondes: in de eerste schuift B door, in de tweede ziet A waar B nu bakt.
             if (!weekend) {
-                ['A', 'B'].forEach(group => {
+                const groepSom = (g, i) => PRODUCTS.filter(p => p.group === g)
+                    .reduce((s, p) => s + (displayData[p.id].batches[i] || 0), 0);
+                const doorschuiven = group => {
                     const products = PRODUCTS.filter(p => p.group === group);
                     const cap = planOvenCap(group === 'A');   // plangrens, niet de fysieke
                     const minL3 = group === 'A' ? SETTINGS.minL3A : SETTINGS.minL3B;
+                    const ander = group === 'A' ? 'B' : 'A';
                     for (let van = 1; van < 5; van++) {        // L2→L3, L3→L4, L4→L5, L5→L6
                         let sum = products.reduce((s, p) => s + (displayData[p.id].batches[van] || 0), 0);
-                        if (sum - cap < minL3) return; // geen of te kleine overloop
+                        if (sum <= cap) return;                // past
+                        const loopt = groepSom(ander, van + 1) > 0;
+                        if (!loopt && sum - cap < minL3) return; // te kleine overloop voor een nieuwe lading
                         let safety = 500;
                         while (sum > cap && safety-- > 0) {
                             // Zelfde recalcIds-bescherming als de L1-rebalance hierboven: deze
@@ -3551,7 +3580,9 @@
                             sum--;
                         }
                     }
-                });
+                };
+                ['A', 'B'].forEach(doorschuiven);
+                ['A', 'B'].forEach(doorschuiven);
             }
 
             // Fix rounding errors: ensure batches sum to totaal
@@ -3669,23 +3700,24 @@
                             : ''}></td>
                         <td><input type="number" value="${data.batches[0]}" data-id="${p.id}" data-field="l1" onchange="onInput(this)" ${ro}></td>
                         <td><input type="number" value="${data.batches[1]}" data-id="${p.id}" data-field="l2" onchange="onInput(this)" ${ro}></td>
-                        <td><input type="number" value="${data.batches[2]}" data-id="${p.id}" data-field="l3" onchange="onInput(this)" ${ro}></td>
-                        <td><input type="number" value="${data.batches[3]}" data-id="${p.id}" data-field="l4" onchange="onInput(this)" ${ro}></td>
-                        <td><input type="number" value="${data.batches[4]}" data-id="${p.id}" data-field="l5" onchange="onInput(this)" ${ro}></td>
+                        <td class="col-l3"><input type="number" value="${data.batches[2]}" data-id="${p.id}" data-field="l3" onchange="onInput(this)" ${ro}></td>
+                        <td class="col-l4"><input type="number" value="${data.batches[3]}" data-id="${p.id}" data-field="l4" onchange="onInput(this)" ${ro}></td>
+                        <td class="col-l5"><input type="number" value="${data.batches[4]}" data-id="${p.id}" data-field="l5" onchange="onInput(this)" ${ro}></td>
                         <td class="col-l6"><input type="number" value="${data.batches[5] || 0}" data-id="${p.id}" data-field="l6" onchange="onInput(this)" ${ro}></td>
                     </tr>`;
                 });
                 
                 html += `<tr class="total-row">
                     <td>TOTAAL ${group}</td><td>${totals.sug}</td><td class="totaal-col" style="color: var(--accent-cyan);">${totals.totaal}</td>
-                    <td>${totals.l1}</td><td>${totals.l2}</td><td>${totals.l3}</td><td>${totals.l4}</td><td>${totals.l5}</td><td class="col-l6">${totals.l6}</td>
+                    <td>${totals.l1}</td><td>${totals.l2}</td><td class="col-l3">${totals.l3}</td><td class="col-l4">${totals.l4}</td><td class="col-l5">${totals.l5}</td><td class="col-l6">${totals.l6}</td>
                 </tr>`;
                 body.innerHTML = html;
             });
             
-            // L6 alleen tonen als er vandaag iets in staat (eigenaar: weinig cijfers per
-            // scherm). Op kerstavond/oudejaar vult de verdeling L6 zelf, dus dan staat hij er.
-            zetL6Zichtbaar(PRODUCTS.some(p => (displayData[p.id].batches[5] || 0) > 0));
+            // L3-L6 alleen tonen als er vandaag iets in staat, of als iemand ze met + opende
+            // (eigenaar: weinig cijfers per scherm). Gewone weekdag = L1 L2; weekend meestal
+            // L1-L4; kerstavond/oudejaar vult de verdeling zelf tot L6.
+            zetLadingenZichtbaar(Math.max(hoogsteLadingMetPlaten(), planningData._aantalL || 0));
 
             // Update lading totals
             updateLadingTotals();
@@ -3717,9 +3749,64 @@
             }
         }
 
-        function zetL6Zichtbaar(toon) {
-            document.getElementById('page-planning')?.classList.toggle('zonder-l6', !toon);
-            document.querySelector('#page-planning .lading-grid')?.classList.toggle('met-l6', !!toon);
+        // ===== Ladingen tonen of verbergen (+ / − in het kaartje Totaal Lading) =====
+        // L1 en L2 staan er altijd. L3-L6 alleen als er platen in staan (in de tabel: de
+        // ingevulde suggestie of de opgeslagen dag), of als iemand ze met + opent (bv. een
+        // grote bestelling). − verbergt de laatste lading, maar ALLEEN als die leeg is:
+        // een lading met platen verstop je nooit (eigenaar: geen verschuiven, geen "wordt 0").
+        // Alleen weergave; de keuze geldt voor de dag die open staat (niet bewaard).
+        // Niets wordt uitgerekt: kolommen en vakjes houden de breedte van 5 ladingen.
+        function hoogsteLadingMetPlaten() {
+            let hoogste = 2;
+            [3, 4, 5, 6].forEach(k => {
+                let som = 0;
+                document.querySelectorAll(`#page-planning input[data-field="l${k}"]`).forEach(i => som += parseInt(i.value) || 0);
+                if (som > 0) hoogste = k;
+            });
+            return hoogste;
+        }
+        function zichtbareLadingen() {
+            const pg = document.getElementById('page-planning');
+            for (let k = 3; k <= 6; k++) if (pg?.classList.contains(`zonder-l${k}`)) return k - 1;
+            return 6;
+        }
+        function zetLadingenZichtbaar(n) {
+            n = Math.min(6, Math.max(2, n, hoogsteLadingMetPlaten()));
+            const pg = document.getElementById('page-planning');
+            if (!pg) return;
+            for (let k = 3; k <= 6; k++) pg.classList.toggle(`zonder-l${k}`, n < k);
+            // Tabelbreedte: Product + Sug = 116px vast, elke andere kolom (Totaal + n ladingen)
+            // = 1/6 van de rest, precies zoals bij 5 ladingen. Minder ladingen → smallere
+            // tabel; 6 ladingen → één kolom breder dan het scherm (scrollen).
+            // 44px = kolombreedte bij de bestaande minimumbreedte van 380px.
+            const k = n + 1;
+            pg.querySelectorAll('.planning-table').forEach(t => {
+                t.style.width = `calc(116px + ${k} * (100% - 116px) / 6)`;
+                t.style.minWidth = `${116 + k * 44}px`;
+            });
+            const plus = document.getElementById('lading-plus');
+            const min = document.getElementById('lading-min');
+            if (plus) plus.hidden = n >= 6;
+            if (min) min.hidden = n <= 2 || hoogsteLadingMetPlaten() >= n;
+            pasLadingGridAan();
+        }
+        function ladingPlus() {
+            planningData._aantalL = Math.min(6, zichtbareLadingen() + 1);
+            zetLadingenZichtbaar(planningData._aantalL);
+        }
+        function ladingMin() {
+            const n = zichtbareLadingen();
+            if (n <= 2 || hoogsteLadingMetPlaten() >= n) return;   // nooit een lading met platen verbergen
+            planningData._aantalL = n - 1;
+            zetLadingenZichtbaar(planningData._aantalL);
+        }
+        // Kaartje Totaal Lading: vakjes even breed als bij 5 (niet uitrekken); bij 6 iets smaller
+        // zodat ze nog op één rij passen. 24px = 4 tussenruimtes van 6px.
+        function pasLadingGridAan() {
+            const grid = document.querySelector('#page-planning .lading-grid');
+            if (!grid) return;
+            const n = Math.max(1, [...grid.children].filter(el => getComputedStyle(el).display !== 'none').length);
+            grid.style.gridTemplateColumns = n >= 6 ? `repeat(${n}, 1fr)` : `repeat(${n}, calc((100% - 24px) / 5))`;
         }
 
         // Simple distribution for single product
@@ -3937,7 +4024,8 @@
                 
                 // Update lading totals
                 updateLadingTotals();
-                
+                zetLadingenZichtbaar(zichtbareLadingen());
+
                 // Mark as unsaved
                 markUnsaved();
                 return; // Don't call full renderPlanning
@@ -4017,6 +4105,8 @@
                 if (label) label.textContent = 'L5';
                 el.style.color = '';
                 item.title = '';
+                item.classList.remove('l5-ghost');
+                pasLadingGridAan();
                 return;
             }
             let missed = 0;
@@ -4032,7 +4122,10 @@
             if (label) label.textContent = 'L5 🔒';
             el.textContent = missed > 0 ? `−${missed}` : '0';
             el.style.color = 'var(--text-muted)';
-            item.className = 'lading-item';
+            // classList i.p.v. className: het vakje draagt ook 'col-l5' (verbergen).
+            item.classList.remove('danger', 'warning');
+            item.classList.add('l5-ghost');      // blijft zichtbaar, ook als L5 verborgen is
+            pasLadingGridAan();
             item.title = missed > 0
                 ? `Suggestie wil ${missed} platen meer dan gepland — past niet vóór 13u zonder 3e rijskast`
                 : 'Geen tekort vandaag';
@@ -6555,7 +6648,7 @@
         // Handmatig ophogen bij elke wijziging. Samen met de datum van het bestand
         // zelf zie je in Instellingen meteen of je telefoon de nieuwe versie al
         // binnen heeft, of dat je nog even op de cache moet wachten.
-        const APP_VERSIE = 'v2026-11-30.1';
+        const APP_VERSIE = 'v2026-11-30.2';
 
         function toonVersie() {
             const el = document.getElementById('app-versie');
