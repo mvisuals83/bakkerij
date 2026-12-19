@@ -331,8 +331,8 @@ function viewDay(e,s,c,d){const day=e.days[d],dk='d'+d,r=c[d],locked=!!s.lock[dk
         <input class="kl" id="kl-${dk}-${i.k}" inputmode="numeric" data-klant="${i.k}" value="${x.klant||''}" placeholder="0" aria-label="Klant ${esc(i.label)}" ${locked?'disabled':''}>
         <div class="out"><input id="o-${dk}-${i.k}" inputmode="numeric" data-ord="${i.k}" class="${x.ovr?'ovr':''} ${x.order===0?'zero':''}" value="${x.order}" aria-label="Totaal bestellen ${esc(i.label)}" ${locked?'disabled':''}><small>${x.klant?`rayon ${x.ray}`:x.ovr?'aangepast':'stuks'}</small></div></div>`});
     h+='</section>'});
-  h+=xoBlock(s,dk,locked);
   h+=extraBlock(e,s,c,vb,tot,startMode?'rest':'stock',false);
+  h+=xoBlock(s,dk,locked);
   const ovr=its.some(i=>has(s.ord[dk][i.k])&&s.ord[dk][i.k]!==r[i.k].calc&&!r[i.k].done);
   if(!locked)h+=`<div class="card"><button class="btn1" type="button" data-act="lock" data-k="${dk}">Bestelling ${day.chip} afsluiten</button>
     <p class="tips">Na afsluiten liggen de bestelde aantallen vast. ${d===1?'De start van '+day.chip:'De start van '+day.chip+' (vóór opening)'} kan je daarna nog tellen. Heropenen kan altijd.</p>
