@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Feestbestelling patisserie</title>
+<!-- Staat helemaal los van index.html: eigen bestand, eigen tabel (feestbestellingen).
+     index.html opent dit in een kader via de knop onderaan Bestelling. -->
+<script>
+// licht of donker volgt het thema van de Bakkerij-app op dit toestel
+function zetThema(){let t='legacy';try{t=localStorage.getItem('bakkerij_theme')||t}catch(_){}
+  document.documentElement.setAttribute('data-theme',['licht','creme','munt','roze','lavendel','porselein'].includes(t)?'light':'dark')}
+zetThema();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body{margin:0}[hidden]{display:none!important}
+</style>
+<style>
+/* Layout: kop met feest + stap, sticky vergelijkingsbalk (vorig jaar vs dit jaar), rijen per smaak */
+:root{
+  --bg:#f5f3f1; --card:#ffffff; --ink:#2b211d; --muted:#7a6c66; --line:#e6e0dc;
+  --accent:#9e2a3a; --accent-ink:#ffffff; --good:#2f7a4f; --warn:#b5650d; --soft:#efe9e6; --prev:#b9aca6;
+  --f-slagroom:#e3dccb; --f-moka:#8a5a3c; --f-vanille:#e8c96a; --f-choco:#4a2e22; --f-speciaal:#c2506a; --f-extra:#7b8fa6;
+  --display:"Young Serif",Georgia,serif; --ui:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#1b1715; --card:#262120; --ink:#f1ebe7; --muted:#a8999a; --line:#3a3331;
+  --accent:#e0687a; --accent-ink:#1b1715; --good:#6fc493; --warn:#e9a157; --soft:#312a28; --prev:#6b5f5c;
+  --f-slagroom:#d9d0bf; --f-moka:#b07a55; --f-vanille:#d9b850; --f-choco:#7a5240; --f-speciaal:#d9708a; --f-extra:#93a8c0; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#1b1715; --card:#262120; --ink:#f1ebe7; --muted:#a8999a; --line:#3a3331;
+  --accent:#e0687a; --accent-ink:#1b1715; --good:#6fc493; --warn:#e9a157; --soft:#312a28; --prev:#6b5f5c;
+  --f-slagroom:#d9d0bf; --f-moka:#b07a55; --f-vanille:#d9b850; --f-choco:#7a5240; --f-speciaal:#d9708a; --f-extra:#93a8c0; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:15px;line-height:1.4;font-variant-numeric:tabular-nums;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:640px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header .wrap{padding-block:12px 8px;display:flex;flex-direction:column;gap:8px}
+h1{font-family:var(--display);font-weight:400;font-size:22px;margin:0;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h1 small{font-family:var(--ui);font-size:12px;color:var(--muted)}
+.seg{display:flex;gap:4px;background:var(--soft);border-radius:10px;padding:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--ink);font:600 14px var(--ui);padding:8px 6px;border-radius:8px;white-space:nowrap;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--card);box-shadow:0 1px 2px rgb(0 0 0/.12)}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.chips button{flex:0 0 auto;border:1px solid var(--line);background:transparent;color:var(--ink);font:500 13px var(--ui);padding:7px 12px;border-radius:999px;cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips button .lk{font-size:11px;opacity:.7;margin-left:3px}
+/* vergelijkingsbalk */
+.vbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-block:1px solid var(--line)}
+.vbar .wrap{display:flex;flex-direction:column;gap:5px;padding-block:8px}
+.vrow{display:grid;grid-template-columns:92px 1fr 44px 46px;gap:8px;align-items:center;font-size:13px}
+.vy{display:flex;align-items:center;gap:2px;white-space:nowrap}
+.vy small{color:var(--muted);font-size:11px;margin-left:3px}
+.vy button{width:26px;height:26px;border:0;border-radius:6px;background:var(--soft);color:var(--ink);font:700 15px var(--ui);cursor:pointer;padding:0}
+.vy button:disabled{opacity:.3}
+.vb{height:12px;border-radius:6px;background:var(--soft);overflow:hidden}
+.vb i{display:block;height:100%;border-radius:6px;background:var(--prev)}
+.vrow.now .vb i{background:var(--accent)}
+.vrow.now{font-weight:700}
+.vn{text-align:right}
+.delta{font-weight:700;font-size:13px;text-align:right}
+.up{color:var(--good)} .down{color:var(--warn)}
+main{display:flex;flex-direction:column;gap:12px;padding-block:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card p{margin:0}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+.big{font-family:var(--display);font-size:28px;line-height:1.1}
+.row2{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.tips{font-size:13px;color:var(--muted)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:14px}
+.kv span:nth-child(even){text-align:right;font-weight:600}
+.mix{display:flex;flex-direction:column;gap:6px}
+.mixbar{display:flex;height:12px;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.mixbar i{display:block;height:100%}
+.mixrow{display:grid;grid-template-columns:84px 1fr;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.dot{width:10px;height:10px;border-radius:3px;display:inline-block;border:1px solid var(--line);flex:0 0 auto}
+.alert{font-size:13px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--warn) 14%,transparent);border-left:3px solid var(--warn)}
+.alert.ok{background:color-mix(in srgb,var(--good) 12%,transparent);border-left-color:var(--good)}
+.alert .btn2{margin-left:6px}
+.group{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ghead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 14px;background:var(--soft)}
+.ghead .gn{font-weight:700;display:flex;align-items:center;gap:8px}
+.ghead .gv{text-align:right;font-size:12px;color:var(--muted);line-height:1.3}
+.ghead .gv b{color:var(--ink);font-size:13px}
+.colh,.item{display:grid;grid-template-columns:1fr 124px 62px;gap:8px;align-items:center}
+.colh{padding:6px 14px 0;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.colh span:nth-child(n+2){text-align:center}
+.o4{grid-template-columns:1fr 112px 40px 56px;gap:6px}
+.item{padding:8px 14px;border-top:1px solid var(--line)}
+.colh + .item{border-top:0}
+.nm{min-width:0;text-align:left;border:0;background:transparent;color:var(--ink);font:600 15px var(--ui);padding:4px 0;cursor:pointer;display:flex;gap:6px;align-items:flex-start}
+.nm:disabled{cursor:default}
+.nm .ck{flex:0 0 18px;height:18px;border-radius:50%;border:1.5px solid var(--line);margin-top:1px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:transparent}
+.nm small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.nm .note{color:var(--warn)}
+span.nm{cursor:default}
+.item.done .nm>span:last-child>span{color:var(--good);text-decoration:line-through;text-decoration-thickness:1.5px}
+.item.done .ck{background:var(--good);border-color:var(--good);color:var(--card)}
+.item.stale .ck{border-color:var(--warn);background:var(--warn);color:var(--card)}
+.item.stale .nm>span:last-child>span{color:var(--warn)}
+.item.zero{opacity:.55}
+.step{display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.step button{width:40px;height:40px;border:0;background:transparent;color:var(--ink);font:600 20px var(--ui);cursor:pointer;padding:0}
+.step button:active{background:var(--soft)}
+.step input{width:44px;height:40px;border:0;border-inline:1px solid var(--line);background:transparent;color:var(--ink);text-align:center;font:600 16px var(--ui);-moz-appearance:textfield;padding:0}
+.o4 .step button{width:34px}.o4 .step input{width:42px}
+.step input::placeholder,.kl::placeholder{color:var(--muted);font-weight:400}
+.step input::-webkit-inner-spin-button{display:none}
+.step.off{opacity:.5}
+.kl{width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);text-align:center;font:600 15px var(--ui);padding:0}
+.kl:disabled{opacity:.5}
+.out{text-align:center}
+.out input{width:56px;height:40px;border-radius:10px;border:1.5px solid var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--card));color:var(--ink);text-align:center;font:700 18px var(--ui);padding:0}
+.out input.ovr{border-style:dashed}
+.out input.zero{border-color:var(--line);background:transparent;color:var(--muted);font-weight:500}
+.out input:disabled{opacity:1;-webkit-text-fill-color:var(--ink)}
+.out small{display:block;font-size:10px;color:var(--muted);margin-top:2px;white-space:nowrap}
+.out b{font-size:16px}
+.btn2{border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 13px var(--ui);padding:8px 12px;border-radius:9px;cursor:pointer}
+.btn1{border:0;background:var(--accent);color:var(--accent-ink);font:700 14px var(--ui);padding:11px 14px;border-radius:10px;cursor:pointer;width:100%}
+.lockban{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;padding:10px 12px;border-radius:10px;background:var(--soft)}
+.sync{font-size:11px;color:var(--muted);text-align:right}
+.sync.warn{color:var(--warn);font-weight:700}
+.vk{font-size:10.5px;color:var(--muted);text-align:right}
+.addx{display:grid;grid-template-columns:1fr 70px auto;gap:6px;padding:10px 14px;border-top:1px solid var(--line)}
+.addx input{border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:16px var(--ui);padding:8px;min-width:0}
+.todo{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px}
+.todo li{display:inline-flex;align-items:center;gap:5px}
+.todo span{flex:none;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--muted)}
+.todo li.ok{color:var(--muted);text-decoration:line-through}
+.todo li.ok span{background:var(--good);border-color:var(--good);color:var(--card)}
+.vb{display:flex}.vb i{flex:none;border-radius:0!important}.vb i.br{background:var(--warn)!important;opacity:.8}
+.vk.brk{color:var(--warn);font-size:12px;font-weight:700;text-align:left}
+.lk.warnc{color:var(--warn);opacity:1;font-weight:700}
+.flow{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.flow .tag{margin-left:4px}
+.help ul{margin:0;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:6px}
+.notes textarea{width:100%;min-height:64px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:15px var(--ui);padding:8px}
+.nl{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.nl li{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:start;font-size:14px;padding-top:6px;border-top:1px solid var(--line)}
+.nl time{font-size:12px;color:var(--muted);white-space:nowrap;padding-top:1px}
+.nl .x{border:0;background:transparent;color:var(--muted);font:600 13px var(--ui);cursor:pointer;padding:0 4px}
+.nl .x.arm{color:var(--warn)}
+.yr h3{margin:0;font-family:var(--display);font-weight:400;font-size:20px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.yr ul{margin:0;padding-left:18px;font-size:13px;color:var(--muted)}
+.tag{font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--soft);color:var(--muted);font-family:var(--ui)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:380px){.colh,.item{grid-template-columns:1fr 112px 56px}.o4{grid-template-columns:1fr 100px 36px 52px}.o4 .step button{width:29px}.kl{width:36px}.step button{width:34px}.vrow{grid-template-columns:84px 1fr 40px 42px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1><span id="ttl">Feestbestelling</span><small id="sync" class="sync">lokaal</small></h1>
+  <div class="seg" id="evTabs" role="group" aria-label="Feest"></div>
+  <div class="chips" id="stepTabs" role="group" aria-label="Onderdeel"></div>
+</div></header>
+<div class="vbar"><div class="wrap" id="vbar"></div></div>
+<main class="wrap" id="main"></main>
+
+<script>
+// ================= DATA =================
+// Historiek, plancijfers en uitlegteksten staan NIET in dit bestand: de GitHub-repo is publiek.
+// Ze komen uit Supabase (tabel feestbestellingen, rij 'basis') en worden op de gsm bewaard.
+let HIST={},EVENTS=[],HELP={regels2:[],regels1:[],lev:[]};
+const EXTRA=[1,2,3,4,5,6,7,8].map(s=>({f:'Extra',s,k:'Extra-'+s,label:'Gebak '+s+'p',x:true}));
+const FLAV=['Slagroom','Moka','Vanille','Choco','Speciaal','Extra'];
+const ORDF=['Slagroom','Moka','Vanille','Choco','Speciaal'];
+const FCOL=f=>`var(--f-${f.toLowerCase()})`;
+const DEF_REST=30;
+
+// ================= STATE =================
+// stock.d0 = start dag 1 · stock.d1 = telling op bestelmoment dag 1 · rest = start dag 2 · over = start na het feest · breuk = echt weg
+const blank=()=>({plan:{},variant:'met',restPct:null,stock:{d0:{},d1:{}},rest:{},over:{},ord:{d0:{},d1:{}},klant:{d0:{},d1:{}},done:{d0:{},d1:{}},breuk:{},notes:{},lock:{},lockedOnce:{},startFixed:{},xo:{d0:{},d1:{}}});
+function norm(d){const b=blank();if(!d)return b;for(const k in b){if(d[k]==null)continue;
+  if(typeof b[k]==='object'&&b[k]!==null){b[k]=JSON.parse(JSON.stringify(d[k]));for(const s in blank()[k])if(!b[k][s])b[k][s]={}}
+  else b[k]=d[k]}return b}
+let S={},ui={ev:0,step:'d0',mode1:'teller',resMode:'over',cmp:{}};
+function start(b){HIST=b.hist;EVENTS=b.events;HELP=b.help;
+  EVENTS.forEach(e=>{e.items.forEach(i=>{i.k=(i.n||i.f).replace(/\W+/g,'_')+'-'+i.s;i.label=i.lab||(i.n||i.f)+' '+i.s+'p'});S[e.id]=S[e.id]||blank()});
+  try{const l=JSON.parse(localStorage.getItem('fb2-state')||'null');if(l)EVENTS.forEach(e=>{if(l[e.id])S[e.id]=norm(l[e.id])});
+   const u=JSON.parse(localStorage.getItem('fb3-ui')||'null');if(u)ui=Object.assign(ui,u)}catch(_){}
+  if(!EVENTS[ui.ev])ui.ev=0;
+  render()}
+let confirmKey=null;
+
+// ---- opslag: kleine patches, één schrijfactie tegelijk per feest ----
+// Elke wijziging gaat eerst in een wachtrij (OUT) op de gsm en blijft daar tot de server ze bevestigt.
+let db=false,aangemeld=null,wijz=0;const busy={},tmr={},seq={},fails={};
+let OUT={};try{OUT=JSON.parse(localStorage.getItem('fb-outbox')||'{}')||{}}catch(_){OUT={}}
+function deepSet(o,path,v){let x=o;for(let i=0;i<path.length-1;i++){if(x[path[i]]==null||typeof x[path[i]]!=='object')x[path[i]]={};x=x[path[i]]}x[path[path.length-1]]=v}
+function deepMerge(t,p){for(const k in p){const v=p[k];if(v&&typeof v==='object'&&!Array.isArray(v)){if(!t[k]||typeof t[k]!=='object')t[k]={};deepMerge(t[k],v)}else t[k]=v}return t}
+function saveLocal(){try{localStorage.setItem('fb2-state',JSON.stringify(S));localStorage.setItem('fb-outbox',JSON.stringify(OUT))}catch(_){}}
+const waiting=()=>Object.keys(OUT).some(id=>OUT[id]&&Object.keys(OUT[id]).length);
+function put(path,v){const id=E().id;deepSet(S[id],path,v);OUT[id]=OUT[id]||{};deepSet(OUT[id],path,v);seq[id]=(seq[id]||0)+1;wijz++;saveLocal();
+  if(db){clearTimeout(tmr[id]);tmr[id]=setTimeout(()=>flush(id),400)}status()}
+async function flush(id){clearTimeout(tmr[id]);if(!db||!OUT[id])return;
+  if(busy[id]){tmr[id]=setTimeout(()=>flush(id),400);return}
+  const p=JSON.parse(JSON.stringify(OUT[id])),sq=seq[id]||0;busy[id]=true;status();
+  try{const{data,error}=await tijd(sb.rpc('feest_opslaan',{p_id:id,p_patch:p}));if(error)throw error;
+    fails[id]=0;if((seq[id]||0)===sq)delete OUT[id];wijz++;neem(id,data);saveLocal()}
+  catch(e){fails[id]=(fails[id]||0)+1;tmr[id]=setTimeout(()=>flush(id),Math.min(30000,3000*fails[id]))}
+  busy[id]=false;status()}
+function flushAll(){Object.keys(OUT).forEach(flush)}
+function setSync(t,w){const el=document.getElementById('sync');el.textContent=t;el.classList.toggle('warn',!!w)}
+function status(){const w=waiting()?' · staat op deze gsm':'';
+  if(aangemeld===false)return setSync('⚠ niet aangemeld'+w,true);
+  if(!db)return setSync(aangemeld===null?'verbinden…':'⚠ geen verbinding'+w,aangemeld!==null);
+  if(waiting())return Object.values(fails).some(x=>x>0)?setSync('⚠ geen verbinding · staat op deze gsm',true):setSync('opslaan…');
+  setSync('alles opgeslagen ✓')}
+
+// ================= REKENEN =================
+const E=()=>EVENTS[ui.ev],st=()=>S[E().id];
+const n=v=>v==null||v===''?0:+v;
+const has=v=>v!=null&&v!=='';
+const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
+const add=(o,k,v)=>{o[k]=(o[k]||0)+v};
+const pct=(a,b)=>b?Math.round(a/b*100):0;
+function items(e,s){return e.variants&&s.variant==='zonder'?e.items.filter(i=>i.alt>0):e.items}
+const all=(e,s)=>[...items(e,s),...EXTRA];
+function planOf(e,s,i){const v=s.plan[i.k];if(has(v))return +v;return e.variants&&s.variant==='zonder'?i.alt:i.plan}
+function tgt(e,s,i,d){const p=planOf(e,s,i);if(e.days.length===1)return p;const r=i.plan&&i.d1!=null?i.d1/i.plan:.6;const a=Math.round(p*r);return d===0?a:p-a}
+const restPct=s=>has(s.restPct)?+s.restPct:(E().rest||DEF_REST);
+function compensate(its,res,ex){Object.keys(ex).forEach(f=>{let x=ex[f];
+  its.filter(i=>i.f===f&&i.s>=4).sort((a,b)=>b.s-a.s).forEach(i=>{const r=res[i.k];const cut=Math.min(r.base,Math.floor(x/i.s));
+    if(cut>0){r.base-=cut;x-=cut*i.s;r.note=`−${cut} wegens overschot ${f.toLowerCase()}`}})})}
+function finalize(s,dk,its,res){its.forEach(i=>{const r=res[i.k],o=s.ord[dk][i.k];r.calc=r.base;r.ray=has(o)?+o:r.base;r.ovr=has(o)&&+o!==r.base;
+  r.klant=n(s.klant[dk][i.k]);r.order=r.ray+r.klant;const dn=s.done[dk][i.k];r.done=has(dn)&&+dn===r.order;r.stale=has(dn)&&+dn!==r.order})}
+function calc(e,s){const its=items(e,s),d0={},ex0={};
+  its.forEach(i=>{const t=tgt(e,s,i,0),h=n(s.stock.d0[i.k]);d0[i.k]={t,have:h,base:Math.max(0,t-h),note:''};if(h>t)add(ex0,i.f,(h-t)*i.s)});
+  compensate(its,d0,ex0);finalize(s,'d0',its,d0);
+  if(e.days.length<2)return[d0,null];
+  const d1={},ex1={},f=restPct(s)/100;
+  its.forEach(i=>{const t=tgt(e,s,i,1),cv=s.stock.d1[i.k];let have=0,info=null;
+    if(has(cv)){const C=+cv,start=n(s.stock.d0[i.k])+d0[i.k].ray,sold=Math.max(0,start-C),R=Math.min(C,Math.round(sold*f/(1-f)));have=C-R;info={C,sold,R}}
+    d1[i.k]={t,have,base:Math.max(0,t-have),note:'',info};if(have>t)add(ex1,i.f,(have-t)*i.s)});
+  compensate(its,d1,ex1);finalize(s,'d1',its,d1);return[d0,d1]}
+const xSup=(s,i)=>Math.max(n(s.stock.d0[i.k]),n(s.stock.d1[i.k]),n(s.rest[i.k]));
+function supplyOf(s,c,i){return i.x?xSup(s,i):n(s.stock.d0[i.k])+c[0][i.k].ray+(c[1]?c[1][i.k].ray:0)}
+function planBy(e,s){const by={};items(e,s).forEach(i=>add(by,i.f,planOf(e,s,i)*i.s));return by}
+function volBy(e,s,c){const by={};all(e,s).forEach(i=>{const v=supplyOf(s,c,i)*i.s;if(v||!i.x)add(by,i.f,v)});return by}
+function soldBy(e,s,c){const by={};all(e,s).forEach(i=>{const v=(supplyOf(s,c,i)-n(s.over[i.k]))*i.s;if(v||!i.x)add(by,i.f,v)});return by}
+const sumP=(e,s,map)=>all(e,s).reduce((a,i)=>a+n(map[i.k])*i.s,0);
+function hasResult(s){return !!s.lock.res||Object.values(s.over).some(has)}
+function metric(e,s,c){
+  if(ui.step==='help')return{l:'plan',by:planBy(e,s)};
+  if(ui.step==='plan')return{l:'plan',by:planBy(e,s)};
+  if((ui.step==='res'||ui.step==='hist')&&hasResult(s))return{l:'verkocht',by:soldBy(e,s,c)};
+  return{l:'volume',by:volBy(e,s,c)}}
+function histYears(e){return Object.keys(HIST[e.hk]).map(Number).sort((a,b)=>a-b)}
+function cmpYear(e){const ys=histYears(e);let i=ui.cmp[e.id];if(i==null||i<0||i>=ys.length){i=ys.length-1;while(i>0&&HIST[e.hk][ys[i]].incomplete)i--}return{i,y:ys[i],h:HIST[e.hk][ys[i]],ys}}
+function dlt(a,b){if(!b)return'';const d=Math.round((a-b)/b*100);return`<span class="delta ${d>=0?'up':'down'}">${d>=0?'+':'−'}${Math.abs(d)}%</span>`}
+// echte verkoop dag 1 en aandeel na bestelmoment, uit de start van dag 2
+function dayStats(e,s,c){if(!c[1])return null;let s1=0,after=0,base=0,cnt=0;
+  items(e,s).forEach(i=>{const r=s.rest[i.k];if(!has(r))return;cnt++;const sold1=Math.max(0,n(s.stock.d0[i.k])+c[0][i.k].ray-+r);s1+=sold1*i.s;
+    const C=s.stock.d1[i.k];if(has(C)){after+=Math.max(0,+C-+r)*i.s;base+=sold1*i.s}});
+  return cnt?{s1,cnt,after:base?pct(after,base):null}:null}
+
+// ================= WEERGAVE =================
+const $=q=>document.querySelector(q);
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function steps(e){return[...e.days.map((d,i)=>({k:'d'+i,l:d.chip})),{k:'res',l:'Over / breuk'},{k:'hist',l:'Historiek'},{k:'plan',l:'Plan'},{k:'help',l:'Uitleg'}]}
+function render(){if(!EVENTS.length)return;const e=E(),s=st(),c=calc(e,s);
+  if(!steps(e).some(x=>x.k===ui.step))ui.step='d0';
+  $('#ttl').textContent=`${e.name} ${e.year}`;
+  $('#evTabs').innerHTML=EVENTS.map((x,i)=>`<button type="button" aria-pressed="${i===ui.ev}" data-ev="${i}">${x.name}</button>`).join('');
+  $('#stepTabs').innerHTML=steps(e).map(x=>`<button type="button" aria-pressed="${x.k===ui.step}" data-step="${x.k}">${x.l}${s.lock[x.k]?'<span class="lk">✓</span>':(x.k[0]==='d'&&Object.values(s.done[x.k]||{}).some(has))?'<span class="lk warnc">!</span>':''}</button>`).join('');
+  renderVbar(e,s,c);
+  const m=$('#main');
+  m.innerHTML=ui.step[0]==='d'?viewDay(e,s,c,+ui.step[1]):ui.step==='res'?viewRes(e,s,c):ui.step==='hist'?viewHist(e,s,c):ui.step==='help'?viewHelp(e,s):viewPlan(e,s,c);
+  if(ui.step!=='hist'&&ui.step!=='help')m.insertAdjacentHTML('beforeend',viewNotes(e,s));
+  try{localStorage.setItem('fb3-ui',JSON.stringify(ui))}catch(_){}}
+function renderVbar(e,s,c){const mt=metric(e,s,c),tot=sum(mt.by),cy=cmpYear(e),sv=mt.l==='verkocht',ref=sv?cy.h.tot:cy.h.tot+cy.h.br,ov=sv?sumP(e,s,s.over):0,mx=Math.max(tot+ov,cy.h.tot+cy.h.br,1);
+  $('#vbar').innerHTML=`<div class="vrow"><span class="vy"><button type="button" data-cmp="-1" aria-label="ouder jaar" ${cy.i<=0?'disabled':''}>‹</button>${cy.y}${cy.h.incomplete?'*':''}<button type="button" data-cmp="1" aria-label="recenter jaar" ${cy.i>=cy.ys.length-1?'disabled':''}>›</button></span>
+     <div class="vb"><i style="width:${cy.h.tot/mx*100}%"></i><i class="br" style="width:${cy.h.br/mx*100}%"></i></div><span class="vn">${cy.h.tot}</span><span class="vk brk">+${cy.h.br}</span></div>
+   <div class="vrow now"><span class="vy">${e.year}<small>${mt.l}</small></span><div class="vb"><i style="width:${tot/mx*100}%"></i>${ov?`<i class="br" style="width:${ov/mx*100}%"></i>`:''}</div><span class="vn">${tot}</span>${dlt(tot,ref)||'<span></span>'}</div>`}
+const fname=(e,f)=>f==='Extra'?'Extra gebak (Carrefour)':f==='Speciaal'&&e.spName?e.spName:f;
+function groupHead(e,f,by,tot){const cy=cmpYear(e),hv=cy.h.by[f]||0,v=by[f]||0;
+  return`<div class="ghead"><span class="gn"><span class="dot" style="background:${FCOL(f)}"></span>${fname(e,f)}</span>
+    <span class="gv"><b>${v} pers</b> · ${pct(v,tot)}%<br>${f==='Extra'?'niet bij te bestellen':`${cy.y}: ${hv} ${hv?dlt(v,hv):''}`}</span></div>`}
+function stepper(kind,k,v,dis,ph){return`<div class="step${dis?' off':''}"><button type="button" data-kind="${kind}" data-k="${k}" data-d="-1" aria-label="min" ${dis?'disabled':''}>−</button><input id="in-${kind}-${k}" inputmode="numeric" data-kind="${kind}" data-k="${k}" value="${has(v)?v:''}" placeholder="${ph??0}" ${dis?'disabled':''}><button type="button" data-kind="${kind}" data-k="${k}" data-d="1" aria-label="plus" ${dis?'disabled':''}>+</button></div>`}
+function fmtT(d){return d.toLocaleDateString('nl-BE',{day:'numeric',month:'short'})+' '+d.toLocaleTimeString('nl-BE',{hour:'2-digit',minute:'2-digit'})}
+function lockBanner(k,label){const s=st();if(!s.lock[k])return'';const w=new Date(s.lock[k]);
+  return confirmKey==='reopen-'+k?`<div class="lockban alert">${label} heropenen? Daarna kan alles weer gewijzigd worden.<span><button class="btn2" type="button" data-act="reopen" data-k="${k}">Ja, heropen</button> <button class="btn2" type="button" data-act="cancel">Nee</button></span></div>`
+   :`<div class="lockban"><span>🔒 ${label} afgesloten${isNaN(w)?'':' op '+fmtT(w)}</span><button class="btn2" type="button" data-act="askreopen" data-k="${k}">Heropenen</button></div>`}
+function mixBlock(sets){const used=FLAV.filter(f=>sets.some(([,b])=>b[f]>0));
+  const last=sets[sets.length-1][1],lt=used.reduce((a,f)=>a+(last[f]||0),0);
+  return`<div class="mix">${sets.map(([l,b])=>{const t=used.reduce((a,f)=>a+(b[f]||0),0);
+    return`<div class="mixrow"><span>${l}</span><div class="mixbar">${used.map(f=>`<i style="width:${t?(b[f]||0)/t*100:0}%;background:${FCOL(f)}"></i>`).join('')}</div></div>`}).join('')}
+    <div class="legend">${used.map(f=>`<span><i class="dot" style="background:${FCOL(f)}"></i>${fname(E(),f)} ${pct(last[f]||0,lt)}%</span>`).join('')}</div></div>`}
+function mixAlert(plan,now){const tp=ORDF.reduce((a,f)=>a+(plan[f]||0),0),tn=ORDF.reduce((a,f)=>a+(now[f]||0),0);if(!tn)return'';
+  const off=ORDF.filter(f=>plan[f]||now[f]).map(f=>[f,pct(now[f]||0,tn)-pct(plan[f]||0,tp)]).filter(([,d])=>Math.abs(d)>=5);
+  return off.length?`<div class="alert">Verdeling wijkt af van het plan: ${off.map(([f,d])=>`${fname(E(),f)} ${d>0?'+':''}${d} pt`).join(', ')}.</div>`:`<div class="alert ok">Smaakverdeling zit goed t.o.v. het plan.</div>`}
+
+function viewDay(e,s,c,d){const day=e.days[d],dk='d'+d,r=c[d],locked=!!s.lock[dk],its=items(e,s);
+  const vb=volBy(e,s,c),pb=planBy(e,s),tot=sum(vb);
+  const XO=Object.values(s.xo[dk]||{}).filter(x=>x&&n(x.q)>0),xOk=x=>has(x.done)&&+x.done===+x.q,xSt=XO.reduce((a,x)=>a+n(x.q),0);
+  const needI=its.filter(i=>r[i.k].order>0||r[i.k].stale),need={length:needI.length+XO.length},done=needI.filter(i=>r[i.k].done).length+XO.filter(xOk).length,stale=its.filter(i=>r[i.k].stale).length+XO.filter(x=>has(x.done)&&!xOk(x)).length;
+  const totSt=its.reduce((a,i)=>a+r[i.k].order,0)+xSt,kl=its.reduce((a,i)=>a+r[i.k].klant,0)+xSt,rayP=its.reduce((a,i)=>a+r[i.k].ray*i.s,0);
+  const startMode=d===1&&ui.mode1==='start';
+  let intro;
+  const any=o=>Object.values(o||{}).some(has),allOk=need.length>0&&done===need.length&&!stale;
+  const todo=a=>`<ol class="todo">${a.map(([t,ok],i)=>`<li class="${ok?'ok':''}"><span>${ok?'✓':i+1}</span>${t}</li>`).join('')}</ol>`;
+  if(d===0)intro=`<p><b>Levering ${day.l}</b> · bestellen ${day.o} ±14u.</p>
+    ${todo([['Rayon tellen (ook Carrefour, onderaan)',any(s.stock.d0)],['Klant invullen',0],['Totaal op bestelsite, naam aantikken',allOk],['Afsluiten',locked],[`${day.chip} vóór opening: start verbeteren`,!!s.startFixed.d0]])}`;
+  else{const f=restPct(s),R=its.reduce((a,i)=>a+(r[i.k].info?r[i.k].info.R*i.s:0),0),L=its.reduce((a,i)=>a+r[i.k].have*i.s,0),cnt=its.filter(i=>r[i.k].info).length;
+    intro=`<p><b>Levering ${day.l}</b> · bestellen ${day.o} ±14u (open tot ${e.days[0].close}).</p>
+    ${todo([['Rayon tellen',any(s.stock.d1)],['Klant invullen',0],['Totaal op bestelsite, naam aantikken',allOk],['Afsluiten',locked],[`${day.chip} vóór opening: Start tellen`,any(s.rest)]])}
+    ${startMode?`<p class="tips">Verandert de bestelling niet, toont de echte verkoop van ${e.days[0].chip}.</p>`:''}
+    ${!startMode&&cnt?`<div class="kv"><span>Geteld</span><span>${cnt}/${its.length}</span><span>Verwachte verkoop tot sluiting</span><span>${R} pers</span><span>Verwachte rest bij sluiting</span><span>${L} pers</span></div>`:''}`}
+  const nudge=locked?'':need.length&&done===need.length&&!stale?`<div class="card"><p><b>Alles staat op de bestelsite.</b> Sluit de bestelling nu af, dan liggen de aantallen vast.</p><button class="btn1" type="button" data-act="lock" data-k="${dk}">Bestelling ${day.chip} afsluiten</button></div>`:done>0?`<div class="alert">Bestelling ${day.chip} is nog niet afgesloten. Sluit af zodra alles op de bestelsite staat.</div>`:'';
+  let h=nudge+lockBanner(dk,'Bestelling '+day.chip)+`<div class="card">${intro}
+    <div class="kv"><span>Totaal bestellen</span><span>${totSt} stuks</span><span>waarvan klant</span><span>${kl} stuks</span><span>Rayon</span><span>${rayP} pers</span><span>Ingevuld op bestelsite</span><span>${done}/${need.length}</span></div>
+    ${stale?`<div class="alert">${stale} product${stale>1?'en':''} gewijzigd na het invullen: pas aan op de bestelsite (oranje).</div>`:''}
+    ${mixBlock([['Plan',pb],['Volume nu',vb]])}${mixAlert(pb,vb)}</div>`;
+  if(d===1)h+=`<div class="seg" role="group" aria-label="Telling"><button type="button" data-m1="teller" aria-pressed="${!startMode}">Telling ±14u ${e.days[0].chip}</button><button type="button" data-m1="start" aria-pressed="${startMode}">Start ${day.chip}</button></div>`;
+  const cnt=d===0?'Start':startMode?'Start':'Geteld';
+  ORDF.forEach(f=>{const fi=its.filter(i=>i.f===f);if(!fi.length)return;
+    h+=`<section class="group">${groupHead(e,f,vb,tot)}<div class="colh o4"><span>Product</span><span>${cnt}</span><span>Klant</span><span>Totaal</span></div>`;
+    fi.forEach(i=>{const x=r[i.k];const cls=x.done?'done':x.stale?'stale':(x.order===0?'zero':'');
+      let sub=d===0?`doel ${x.t}`:startMode?`geteld 14u: ${has(s.stock.d1[i.k])?s.stock.d1[i.k]:'–'}`:(x.info?`doel ${x.t} · rest verwacht ${x.have}`:`doel ${x.t} · nog niet geteld`);
+      if(x.note)sub+=` · <span class="note">${x.note}</span>`;if(x.ovr)sub+=` · berekend ${x.calc}`;
+      if(x.stale)sub+=` · <span class="note">ingevuld ${s.done[dk][i.k]}</span>`;
+      const kind=d===0?'stock':startMode?'rest':'stock',sv=kind==='rest'?s.rest[i.k]:s.stock[dk][i.k];
+      h+=`<div class="item o4 ${cls}"><button class="nm" type="button" data-tick="${i.k}" ${locked?'disabled':''}><span class="ck">${x.stale?'!':'✓'}</span><span><span>${esc(i.label)}</span><small>${sub}</small></span></button>
+        ${stepper(kind,i.k,sv,locked&&d===1&&kind!=='rest',d===1?'–':0)}
+        <input class="kl" id="kl-${dk}-${i.k}" inputmode="numeric" data-klant="${i.k}" value="${x.klant||''}" placeholder="0" aria-label="Klant ${esc(i.label)}" ${locked?'disabled':''}>
+        <div class="out"><input id="o-${dk}-${i.k}" inputmode="numeric" data-ord="${i.k}" class="${x.ovr?'ovr':''} ${x.order===0?'zero':''}" value="${x.order}" aria-label="Totaal bestellen ${esc(i.label)}" ${locked?'disabled':''}><small>${x.klant?`rayon ${x.ray}`:x.ovr?'aangepast':'stuks'}</small></div></div>`});
+    h+='</section>'});
+  h+=xoBlock(s,dk,locked);
+  h+=extraBlock(e,s,c,vb,tot,startMode?'rest':'stock',false);
+  const ovr=its.some(i=>has(s.ord[dk][i.k])&&s.ord[dk][i.k]!==r[i.k].calc&&!r[i.k].done);
+  if(!locked)h+=`<div class="card"><button class="btn1" type="button" data-act="lock" data-k="${dk}">Bestelling ${day.chip} afsluiten</button>
+    <p class="tips">Na afsluiten liggen de bestelde aantallen vast. ${d===1?'De start van '+day.chip:'De start van '+day.chip+' (vóór opening)'} kan je daarna nog tellen. Heropenen kan altijd.</p>
+    ${ovr?(confirmKey==='resetord'?`<div class="alert">Aangepaste aantallen (niet ingevuld) terug naar de berekening? <button class="btn2" type="button" data-act="resetord" data-k="${dk}">Ja</button><button class="btn2" type="button" data-act="cancel">Nee</button></div>`:`<div><button class="btn2" type="button" data-act="askresetord">Aanpassingen terug naar berekening</button></div>`):''}</div>`;
+  return h}
+function xoBlock(s,dk,locked){const xs=Object.entries(s.xo[dk]||{}).filter(([,x])=>x);
+  let h=`<section class="group"><div class="ghead"><span class="gn">Andere klantbestellingen</span><span class="gv">zeldzame maten, enkel op bestelling<br>tellen niet mee in volume</span></div>`;
+  xs.forEach(([id,x])=>{const ok=has(x.done)&&+x.done===+x.q,st=has(x.done)&&!ok;
+    h+=`<div class="item ${ok?'done':st?'stale':''}"><button class="nm" type="button" data-xtick="${id}" ${locked?'disabled':''}><span class="ck">${st?'!':'✓'}</span><span><span>${esc(x.n)}</span><small>${st?`<span class="note">ingevuld ${esc(x.done)}</span>`:''}</small></span></button>
+      ${locked?'<span></span>':`<button class="btn2" type="button" data-act="delxo" data-k="${id}">${confirmKey==='delxo-'+id?'Zeker wissen?':'Wis'}</button>`}
+      <div class="out"><input id="xo-${dk}-${id}" inputmode="numeric" data-xoq="${id}" value="${n(x.q)}" aria-label="Aantal ${esc(x.n)}" ${locked?'disabled':''}><small>stuks</small></div></div>`});
+  if(!locked)h+=`<div class="addx"><input id="xon" placeholder="Bv. gâteau slagroom 12p" aria-label="Product"><input id="xoqn" inputmode="numeric" placeholder="aantal" aria-label="Aantal"><button class="btn2" type="button" data-act="addxo">Toevoegen</button></div>`;
+  else if(!xs.length)return'';
+  return h+'</section>'}
+function extraBlock(e,s,c,by,tot,kind,locked){const cnt=kind==='stock'||kind==='rest',map=kind==='stock'?s.stock[ui.step]:kind==='rest'?s.rest:kind==='over'?s.over:s.breuk;
+  const rows=cnt?EXTRA:EXTRA.filter(i=>xSup(s,i));if(!rows.length)return'';
+  const lab=kind==='stock'?(ui.step==='d1'?'Geteld':'Start'):kind==='rest'?'Start':kind==='over'?'Over':'Breuk';
+  let h=`<section class="group">${groupHead(e,'Extra',by,tot)}<div class="colh"><span>Carrefour</span><span>${lab}</span><span>${cnt?'Pers':kind==='over'?'Verk.':'Weg'}</span></div>`;
+  rows.forEach(i=>{const q=xSup(s,i),o=n(s.over[i.k]),v=n(map[i.k]);
+    h+=`<div class="item"><span class="nm"><span><span>${i.label}</span><small>${cnt?(q&&v!==q?`eerder ${q}`:''):kind==='over'?`aanwezig ${q}`:`over ${o}`}</small></span></span>${stepper(kind,i.k,map[i.k],locked)}
+      <div class="out"><b>${cnt?v*i.s:kind==='over'?q-o:n(s.breuk[i.k])*i.s}</b><small>${cnt?'pers':kind==='over'?'stuks':'pers'}</small></div></div>`});
+  return h+'</section>'}
+
+function viewRes(e,s,c){const its=items(e,s),locked=!!s.lock.res;
+  const sb=soldBy(e,s,c),vb=volBy(e,s,c),sold=sum(sb),vol=sum(vb),op=sumP(e,s,s.over),bp=sumP(e,s,s.breuk),ds=dayStats(e,s,c),cy=cmpYear(e);
+  const om=ui.resMode!=='breuk';
+  let h=lockBanner('res','Over / breuk')+`<div class="card"><div class="row2"><div><span class="lbl">Verkocht tijdens het feest</span><div class="big">${hasResult(s)?sold+' pers':'–'}</div></div>
+    <div style="text-align:right"><span class="lbl">${cy.y}</span><div><b>${cy.h.tot}</b> · over ${cy.h.br}</div></div></div>
+    <div class="kv"><span>Volume (start + bestellingen)</span><span>${vol} pers</span>
+      <span>Over op ${e.after}</span><span>${op} pers · ${pct(op,vol)}%</span>
+      <span>Daarna nog verkocht (afgeprijsd)</span><span>${Math.max(0,op-bp)} pers</span>
+      <span>Breuk (weg)</span><span>${bp} pers · ${pct(bp,vol)}%</span>
+      ${ds?`<span>Verkocht ${e.days[0].chip} / ${e.days[1].chip}</span><span>${pct(ds.s1,sold)}/${100-pct(ds.s1,sold)}</span>${ds.after!=null?`<span>Verkoop na 14u op ${e.days[0].chip}</span><span>${ds.after}% (ingesteld ${restPct(s)}%)</span>`:''}`:''}</div>
+    <p class="tips">Tel op ${e.after} vóór opening wat er over is. Wat daarna weggegooid wordt, vul je in bij Breuk. Klantbestellingen tellen niet mee.</p>
+    ${hasResult(s)?mixBlock([[`${cy.y}`,cy.h.by],['Dit jaar',sb]]):''}</div>
+    <div class="seg" role="group" aria-label="Invoer"><button type="button" data-rmode="over" aria-pressed="${om}">Over ${e.after}</button><button type="button" data-rmode="breuk" aria-pressed="${!om}">Breuk (weg)</button></div>`;
+  ORDF.forEach(f=>{const fi=its.filter(i=>i.f===f);if(!fi.length)return;
+    h+=`<section class="group">${groupHead(e,f,sb,sold)}<div class="colh"><span>Product</span><span>${om?'Over':'Breuk'}</span><span>${om?'Verk.':'Afgepr.'}</span></div>`;
+    fi.forEach(i=>{const sup=supplyOf(s,c,i),o=n(s.over[i.k]),b=n(s.breuk[i.k]);
+      h+=`<div class="item"><span class="nm"><span><span>${esc(i.label)}</span><small>${om?`aanwezig ${sup}`:`over ${o}`}</small></span></span>${stepper(om?'over':'breuk',i.k,om?s.over[i.k]:s.breuk[i.k],locked)}
+        <div class="out"><b>${om?sup-o:Math.max(0,o-b)}</b><small>${om?(sup-o)*i.s+' pers':'stuks'}</small></div></div>`});
+    h+='</section>'});
+  h+=extraBlock(e,s,c,sb,sold,om?'over':'breuk',locked);
+  if(!locked)h+=`<div class="card"><button class="btn1" type="button" data-act="lock" data-k="res">Afsluiten</button><p class="tips">Sluit af als alle breuk geteld is. Daarna staat dit jaar vast in de historiek.</p></div>`;
+  return h}
+
+const EASTER={2019:[3,21],2023:[3,9],2025:[3,20],2026:[3,5],2027:[2,28]};
+function wk(e,y){const f=(m,d)=>new Date(y,m,d).toLocaleDateString('nl-BE',{weekday:'short',day:'numeric',month:'short'});
+  if(e.hk==='kerst')return`${f(11,23)} · ${f(11,24)}`;if(e.hk==='nieuwjaar')return`${f(11,30)} · ${f(11,31)}`;
+  const p=EASTER[y];return p?`Pasen ${f(p[0],p[1])}`:''}
+function viewHist(e,s,c){const ys=histYears(e).slice().reverse();
+  const cur=hasResult(s)?sum(soldBy(e,s,c)):null,lastH=HIST[e.hk][ys[0]];
+  const ns=Object.values(s.notes).filter(Boolean).sort((a,b)=>a.t<b.t?-1:1);
+  let h=`<div class="card yr"><h3>${e.year}${cur==null?' <span class="tag">bezig</span>':''}</h3><div class="tips">${wk(e,e.year)}</div>
+    <div class="kv">${cur!=null?`<span>Verkocht</span><span>${cur} pers ${dlt(cur,lastH.tot)}</span><span>Over op ${e.after}</span><span>${sumP(e,s,s.over)} pers</span><span>Breuk (weg)</span><span>${sumP(e,s,s.breuk)} pers</span>`:`<span>Plan</span><span>${sum(planBy(e,s))} pers</span>`}</div>
+    ${cur!=null?mixBlock([['Verkocht',soldBy(e,s,c)]]):''}
+    ${ns.length?`<ul>${ns.map(x=>`<li>${esc(x.x)}</li>`).join('')}</ul>`:''}</div>`;
+  if(e.days.length>1)h+=`<div class="card"><p class="tips">Tot en met 2024 was er nog geen vaste 60/40 verdeling. Sommige jaren werd op de tweede dag vooral het overschot van de eerste dag uitverkocht. Breuk / overschot = wat er na het feest overbleef en afgeprijsd of weggegooid werd.</p></div>`;
+  ys.forEach((y,ix)=>{const r=HIST[e.hk][y],prev=HIST[e.hk][ys[ix+1]];
+    h+=`<div class="card yr"><h3>${y}${r.incomplete?' <span class="tag">onvolledig</span>':''}<span class="tag">breuk ${pct(r.br,r.tot+r.br)}%</span></h3><div class="tips">${wk(e,y)}</div>
+      <div class="kv"><span>Verkocht</span><span>${r.tot} pers ${prev?dlt(r.tot,prev.tot):''}</span>
+        <span>Breuk / overschot</span><span>${r.br} pers · ${pct(r.br,r.tot+r.br)}%</span>
+        ${r.split?`<span>Verkocht dag 1 / dag 2</span><span>${pct(r.split[0],r.tot)}/${pct(r.split[1],r.tot)}</span>`:''}</div>
+      ${mixBlock([['Verkocht',r.by]])}
+      ${r.notes?`<ul>${r.notes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div>`});
+  return h}
+
+function viewPlan(e,s,c){const its=items(e,s),pb=planBy(e,s),tot=sum(pb),cy=cmpYear(e),two=e.days.length>1;
+  const ovr=Object.values(s.plan).some(has);
+  let h=`<div class="card"><p class="tips">Het plan is het doel voor het hele feest (rayon, zonder klantbestellingen).${two?` Verdeling ${e.days[0].chip} / ${e.days[1].chip} ≈ 60/40 per product.`:''}</p>
+    ${mixBlock([[`Verkocht ${cy.y}`,cy.h.by],['Plan',pb]])}
+    ${e.variants?`<div class="seg" role="group" aria-label="Variant">${Object.entries(e.variants).map(([k,v])=>`<button type="button" data-var="${k}" aria-pressed="${s.variant===k}">${v}</button>`).join('')}</div>`:''}
+    ${two?`<div class="row2" style="align-items:center"><span style="flex:1;min-width:0;font-size:14px">Verkoop na 14u op ${e.days[0].chip}, open tot ${e.days[0].close} (% van de dag)<br><span class="tips">Schatting. De start van ${e.days[1].chip} tellen toont het echte cijfer.</span></span>${stepper('restPct','x',restPct(s),false)}</div>`:''}
+    ${ovr?(confirmKey==='resetplan'?`<div class="alert">Plan terug naar de suggestie? <button class="btn2" type="button" data-act="resetplan">Ja</button><button class="btn2" type="button" data-act="cancel">Nee</button></div>`:`<div><button class="btn2" type="button" data-act="askresetplan">Terug naar suggestie</button></div>`):''}</div>`;
+  ORDF.forEach(f=>{const fi=its.filter(i=>i.f===f);if(!fi.length)return;
+    h+=`<section class="group">${groupHead(e,f,pb,tot)}<div class="colh"><span>Product</span><span>Plan</span><span>Pers</span></div>`;
+    fi.forEach(i=>{const p=planOf(e,s,i),sug=e.variants&&s.variant==='zonder'?i.alt:i.plan;
+      h+=`<div class="item"><span class="nm"><span><span>${esc(i.label)}</span><small>${two?`${e.days[0].chip}: ${tgt(e,s,i,0)} · ${e.days[1].chip}: ${tgt(e,s,i,1)}`:'1 bestelling'}${p!==sug?` · suggestie ${sug}`:''}</small></span></span>${stepper('plan',i.k,p,false)}<div class="out"><b>${p*i.s}</b><small>pers</small></div></div>`});
+    h+='</section>'});
+  return h}
+
+function draft(e){try{return localStorage.getItem('fb-draft-'+e.id)||''}catch(_){return''}}
+function viewHelp(e,s){const D=e.days,two=D.length>1,R=restPct(s);
+  const flow=two?[[`Vóór ${D[0].o}`,'Plan','Plan nakijken: het doel voor de rayon, zonder klantbestellingen.'],
+    [`${D[0].o} ±14u`,D[0].chip,'Tel wat er staat (verwachte start) en vul klantbestellingen in. Neem Totaal over op de bestelsite, tik elk product af, sluit af.'],
+    [`${D[0].l} vóór opening`,D[0].chip,'Echte start tellen en verbeteren, ook het Carrefour-gebak. De bestelling blijft vast staan.'],
+    [`${D[1].o} ±14u`,`${D[1].chip} · Telling ±14u`,`Rayon tellen. De app trekt af wat je tot ${D[0].close} nog verkoopt (${R}% van de dag). Klantbestellingen, Totaal overnemen, afvinken, afsluiten.`],
+    [`${D[1].l} vóór opening`,`${D[1].chip} · Start`,`Alles tellen. Verandert de bestelling niet, maar toont de echte verkoop van ${D[0].chip}.`],
+    [`${e.after} vóór opening`,'Over / breuk · Over','Overschot tellen.'],
+    ['Bij weggooien','Over / breuk · Breuk','Breuk invullen. Als alles geteld is: afsluiten.'],
+    ['Doorlopend','Notities','Wat op is en hoe laat, afprijzingen (−30% / −50%), wat opviel.']]
+   :[[`Vóór ${D[0].o}`,'Plan','Plan nakijken (met of zonder choco).'],
+    [`${D[0].o} ±14u`,D[0].chip,'Tellen, klantbestellingen, Totaal overnemen op de bestelsite, afvinken, afsluiten. Eén bestelling voor zaterdag, zondag en maandag.'],
+    [`${D[0].l} vóór opening`,D[0].chip,'Echte start tellen en verbeteren.'],
+    [`${e.after} vóór opening`,'Over / breuk · Over','Overschot tellen.'],
+    ['Bij weggooien','Over / breuk · Breuk','Breuk invullen, afsluiten.'],
+    ['Doorlopend','Notities','Wat op is en hoe laat, afprijzingen, wat opviel.']];
+  const li=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+  return`<div class="card help"><span class="lbl">Werkwijze ${e.name.toLowerCase()} ${e.year}</span>
+    <ol class="flow">${flow.map(([w,t,x])=>`<li><b>${w}</b> <span class="tag">${t}</span><br>${x}</li>`).join('')}</ol>
+    <p class="tips">Afsluiten ongedaan maken: Heropenen en bevestigen. De bestelde aantallen blijven daarna staan.</p></div>
+  <div class="card help"><span class="lbl">Regels</span>${li(two?HELP.regels2:HELP.regels1)}</div>
+  <div class="card help"><span class="lbl">Leveranciers en begrippen</span>${li([...HELP.lev,
+    two?`Open: ${D[0].chip} tot ${D[0].close}, ${D[1].chip} tot ${D[1].close}. De dag erna dicht.`:'Open: zaterdag, zondag en maandag (halve dagen).'])}</div>
+  <div class="card help"><span class="lbl">Voor een nieuwe chat met Claude</span>
+    <p>Open een chat in de map van de Bakkerij-app en vraag: <i>"Lees feest.html en de tabel feestbestellingen."</i> Alle cijfers, notities, historiek en regels staan daarin.</p>
+    <p class="tips">Na het feest worden de cijfers van dit jaar de historiek voor het volgende plan. Het nieuwe plan maak je in een nieuwe chat.</p></div>`}
+function viewNotes(e,s){const ns=Object.entries(s.notes).filter(([,x])=>x).sort((a,b)=>a[1].t<b[1].t?1:-1);
+  return`<div class="card notes"><span class="lbl">Notities ${e.name.toLowerCase()} ${e.year}</span>
+    <textarea id="note-new" placeholder="Bv. slagroom 1p op om 15u, choco 4p bleef liggen…">${esc(draft(e))}</textarea>
+    <button class="btn2" type="button" data-act="addnote">Notitie toevoegen</button>
+    ${ns.length?`<ul class="nl">${ns.map(([id,x])=>`<li><time>${fmtT(new Date(x.t))}</time><span>${esc(x.x)}</span><button class="x ${confirmKey==='deln-'+id?'arm':''}" type="button" data-act="delnote" data-k="${id}" aria-label="Notitie wissen">${confirmKey==='deln-'+id?'wissen?':'×'}</button></li>`).join('')}</ul>`:''}
+    <p class="tips">Komt bij dit jaar in de historiek.</p></div>`}
+
+// ================= ACTIES =================
+function setVal(kind,k,v){const s=st(),dk=ui.step;const val=v===''||v==null?null:Math.max(0,Math.round(+v||0));
+  if(kind==='stock'){put(['stock',dk,k],val);if(dk==='d0'&&s.lockedOnce.d0&&!s.startFixed.d0)put(['startFixed','d0'],true);if(dk[0]==='d'&&!s.lock[dk]&&!s.lockedOnce[dk]&&has(s.ord[dk]?.[k])&&!has(s.done[dk]?.[k]))put(['ord',dk,k],null)}
+  else if(kind==='rest')put(['rest',k],val);
+  else if(kind==='over')put(['over',k],val);
+  else if(kind==='breuk')put(['breuk',k],val);
+  else if(kind==='plan')put(['plan',k],val);
+  else if(kind==='restPct')put(['restPct'],val==null?null:Math.min(80,val))}
+function curVal(kind,k){const e=E(),s=st(),dk=ui.step;
+  return kind==='stock'?s.stock[dk][k]:kind==='rest'?s.rest[k]:kind==='over'?s.over[k]:kind==='breuk'?s.breuk[k]
+   :kind==='plan'?planOf(e,s,e.items.find(i=>i.k===k)):restPct(s)}
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||b.disabled||!EVENTS.length)return;const e=E(),s=st(),a=b.dataset.act;
+  if(b.dataset.ev!=null){ui.ev=+b.dataset.ev;ui.step='d0';confirmKey=null;render();scrollTo(0,0);return}
+  if(b.dataset.step){ui.step=b.dataset.step;confirmKey=null;render();scrollTo(0,0);return}
+  if(b.dataset.m1){ui.mode1=b.dataset.m1;render();return}
+  if(b.dataset.rmode){ui.resMode=b.dataset.rmode;render();return}
+  if(b.dataset.cmp){const cy=cmpYear(e);ui.cmp[e.id]=Math.max(0,Math.min(cy.ys.length-1,cy.i+ +b.dataset.cmp));render();return}
+  if(b.dataset.var){put(['variant'],b.dataset.var);render();return}
+  if(b.dataset.d){setVal(b.dataset.kind,b.dataset.k,n(curVal(b.dataset.kind,b.dataset.k))+ +b.dataset.d);render();return}
+  if(b.dataset.tick){const dk=ui.step,k=b.dataset.tick,r=calc(e,s)[+dk[1]][k];
+    if(r.done)put(['done',dk,k],null);else{put(['done',dk,k],r.order);if(!has(s.ord[dk][k]))put(['ord',dk,k],r.ray)}
+    render();return}
+  if(b.dataset.xtick){const x=s.xo[ui.step][b.dataset.xtick];put(['xo',ui.step,b.dataset.xtick,'done'],has(x.done)&&+x.done===+x.q?null:n(x.q));render();return}
+  if(!['askreopen','askresetord','askresetplan','delnote','delxo'].includes(a))confirmKey=null;
+  switch(a){
+   case'lock':{const k=b.dataset.k;if(k[0]==='d'){const r=calc(e,s)[+k[1]];items(e,s).forEach(i=>{if(!has(s.ord[k][i.k]))put(['ord',k,i.k],r[i.k].ray)})}
+     put(['lock',k],new Date().toISOString());put(['lockedOnce',k],true);render();scrollTo(0,0);break}
+   case'askreopen':confirmKey='reopen-'+b.dataset.k;render();break;
+   case'reopen':put(['lock',b.dataset.k],null);render();break;
+   case'askresetord':confirmKey='resetord';render();break;
+   case'resetord':{const dk=b.dataset.k;items(e,s).forEach(i=>{if(has(s.ord[dk][i.k])&&!has(s.done[dk][i.k]))put(['ord',dk,i.k],null)});render();break}
+   case'askresetplan':confirmKey='resetplan';render();break;
+   case'resetplan':Object.keys(s.plan).forEach(k=>put(['plan',k],null));render();break;
+   case'cancel':render();break;
+   case'addnote':{const t=$('#note-new').value.trim();if(!t)return;put(['notes','n'+Date.now().toString(36)],{t:new Date().toISOString(),x:t});try{localStorage.removeItem('fb-draft-'+e.id)}catch(_){}render();break}
+   case'addxo':{const nm=$('#xon').value.trim(),q=Math.max(1,Math.round(+$('#xoqn').value||1));if(!nm){$('#xon').focus();return}
+     put(['xo',ui.step,'x'+Date.now().toString(36)],{n:nm,q,done:null});render();break}
+   case'delxo':if(confirmKey==='delxo-'+b.dataset.k){put(['xo',ui.step,b.dataset.k],null);confirmKey=null}else confirmKey='delxo-'+b.dataset.k;render();break;
+   case'delnote':if(confirmKey==='deln-'+b.dataset.k){put(['notes',b.dataset.k],null);confirmKey=null}else confirmKey='deln-'+b.dataset.k;render();break}});
+// cijfers worden al bewaard tijdens het typen; het scherm wordt bijgewerkt bij het verlaten van het veld
+function applyInput(t){const s=st(),dk=ui.step;
+  if(t.dataset.kind){setVal(t.dataset.kind,t.dataset.k,t.value);return true}
+  if(t.dataset.klant){const v=t.value===''?null:Math.max(0,Math.round(+t.value||0));put(['klant',dk,t.dataset.klant],v||null);return true}
+  if(t.dataset.xoq){put(['xo',dk,t.dataset.xoq,'q'],t.value===''?0:Math.max(0,Math.round(+t.value||0)));return true}
+  if(t.dataset.ord){const k=t.dataset.ord,r=calc(E(),s)[+dk[1]][k];
+    if(t.value===''){put(['ord',dk,k],null)}else{const ray=Math.max(0,Math.round(+t.value||0)-r.klant);put(['ord',dk,k],ray===r.base?null:ray)}
+    return true}
+  return false}
+document.addEventListener('change',ev=>{const t=ev.target;if(!t.disabled&&applyInput(t))render()});
+document.addEventListener('input',ev=>{const t=ev.target;if(t.disabled)return;
+  if(t.id==='note-new'){try{localStorage.setItem('fb-draft-'+E().id,t.value)}catch(_){}return}
+  applyInput(t)});
+document.addEventListener('focusin',ev=>{if(ev.target.tagName==='INPUT'&&ev.target.inputMode==='numeric')ev.target.select()});
+let needRender=false;
+document.addEventListener('focusout',()=>{if(needRender){needRender=false;setTimeout(()=>{const a=document.activeElement;if(!(a&&/INPUT|TEXTAREA/.test(a.tagName)))render();else needRender=true},50)}});
+
+// ================= GEDEELDE OPSLAG (Supabase) =================
+// Zelfde login als de Bakkerij-app (storageKey 'bakkerij_auth'). De anon-sleutel is bewust
+// publiek: zonder login geeft de database niets terug.
+const SUPABASE_URL='https://ukkvaewmnedznviqnotr.supabase.co';
+const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVra3ZhZXdtbmVkem52aXFub3RyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjUyODY5NjMsImV4cCI6MjA4MDg2Mjk2M30.J_2OPImNOrrBlwjztqRmUS7Qs9Y3RF1qT6D9x4-C5UE';
+let sb=null,haalt=false,basisVers=false;
+const tijd=q=>window.AbortSignal&&AbortSignal.timeout?q.abortSignal(AbortSignal.timeout(15000)):q;
+// zichtbaar = tabblad open EN het kader in index.html open
+const zichtbaar=()=>{if(document.visibilityState!=='visible')return false;try{return!window.frameElement||frameElement.getClientRects().length>0}catch(_){return true}};
+const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).filter(x=>x[1]!=null).sort((a,b)=>a[0]<b[0]?-1:1)):v);
+// serverdata + wat nog in de wachtrij staat: niets van de gsm wordt overschreven
+function neem(id,data){if(!S[id])return;const b=norm(data);if(OUT[id])deepMerge(b,JSON.parse(JSON.stringify(OUT[id])));const nw=norm(b);
+  if(canon(nw)===canon(S[id]))return;S[id]=nw;saveLocal();
+  if(id===E().id){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName))needRender=true;else render()}}
+function melding(t){if(!EVENTS.length)$('#main').innerHTML=`<div class="card"><p>${t}</p></div>`}
+async function haal(){if(!sb||haalt)return;haalt=true;const v=wijz;
+  try{const{data:a,error:ae}=await sb.auth.getSession();if(ae)throw ae;
+    if(!a.session){aangemeld=false;db=false;melding('Je bent niet aangemeld. Sluit dit scherm, meld je aan in de Bakkerij-app en open het opnieuw.');return}
+    aangemeld=true;
+    let q=sb.from('feestbestellingen').select('id,data');if(basisVers)q=q.neq('id','basis');
+    const{data,error}=await tijd(q);if(error)throw error;
+    db=true;
+    const b=data.find(r=>r.id==='basis');
+    if(b){basisVers=true;const t=JSON.stringify(b.data);if(!EVENTS.length||t!==localStorage.getItem('fb-basis')){try{localStorage.setItem('fb-basis',t)}catch(_){}start(b.data)}}
+    // intussen iets getypt of verstuurd? dan is dit antwoord mogelijk ouder: volgende ronde opnieuw
+    if(v===wijz&&!Object.values(busy).some(Boolean))data.forEach(r=>{if(r.id!=='basis')neem(r.id,r.data)});
+    flushAll()}
+  catch(e){db=false;if(aangemeld===null)aangemeld=undefined;melding('Geen verbinding. Controleer het internet en probeer opnieuw.')}
+  finally{haalt=false;status()}}
+window.feestOpen=()=>{zetThema();haal()};
+try{const b=JSON.parse(localStorage.getItem('fb-basis')||'null');if(b)start(b);else melding('Laden…')}catch(_){melding('Laden…')}
+status();
+if(window.supabase){sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'bakkerij_auth'}});haal()}
+else{aangemeld=undefined;status();melding('Geen verbinding. Controleer het internet en open dit scherm opnieuw.')}
+addEventListener('online',haal);
+addEventListener('pagehide',flushAll);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushAll();else haal()});
+setInterval(()=>{if(zichtbaar()||waiting())haal()},20000);
+</script>
+</body>
+</html>
