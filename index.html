@@ -927,6 +927,26 @@
         @media (max-width: 480px) {
             .save-btn span { display: none; }
         }
+        /* ===== FEESTBESTELLING (feest.html in een kader, 19-12-2026) ===== */
+        .feest-knop {
+            width: 100%; padding: 14px; margin-bottom: 12px;
+            background: var(--bg-dark); border: 1px solid var(--border-color);
+            border-radius: var(--radius); color: var(--text-primary);
+            font-family: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+        }
+        #feest-overlay {
+            position: fixed; inset: 0; z-index: 9000; display: none;
+            flex-direction: column; background: var(--bg-darkest);
+        }
+        #feest-overlay.show { display: flex; }
+        .feest-terug {
+            flex: none; padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px;
+            background: var(--tabs-bg); border: none; border-bottom: 1px solid var(--border-light);
+            color: var(--primary); font-family: inherit; font-size: 0.9rem; font-weight: 600;
+            text-align: left; cursor: pointer;
+        }
+        #feest-overlay iframe { flex: 1; width: 100%; min-height: 0; border: 0; }
+
         /* ===== INLOGSCHERM ===== */
         /* Verschijnt alleen als er geen geldige sessie is. Zolang je ingelogd
            blijft (maandenlang) zie je dit scherm nooit. */
@@ -1016,6 +1036,11 @@
                 toestel staan en gaat later alsnog naar de cloud.
             </p>
         </div>
+    </div>
+
+    <!-- Feestbestelling patisserie: los bestand feest.html, pas geladen bij de eerste tik. -->
+    <div id="feest-overlay">
+        <button type="button" class="feest-terug" onclick="sluitFeest()">‹ Terug naar Bakkerij</button>
     </div>
 
     <nav class="tabs">
@@ -1210,6 +1235,7 @@
                     </table>
                 </div>
             </div>
+            <button type="button" class="feest-knop" onclick="openFeest()">🍰 Feestbestelling patisserie</button>
         </div>
 
         <div class="page" id="page-historiek">
@@ -6649,7 +6675,7 @@
         // Handmatig ophogen bij elke wijziging. Samen met de datum van het bestand
         // zelf zie je in Instellingen meteen of je telefoon de nieuwe versie al
         // binnen heeft, of dat je nog even op de cache moet wachten.
-        const APP_VERSIE = 'v2026-11-30.4';
+        const APP_VERSIE = 'v2026-12-19.1';
 
         function toonVersie() {
             const el = document.getElementById('app-versie');
@@ -7129,6 +7155,45 @@
             });
         });
         
+        // ===== FEESTBESTELLING PATISSERIE (19-12-2026) =====
+        // feest.html is een losse app met een eigen Supabase-tabel (feestbestellingen). Ze draait
+        // in een kader zodat stijl en code niets van de planning kunnen raken, en omgekeerd.
+        // Het kader blijft na sluiten bestaan: wat nog verstuurd wordt, wordt niet afgebroken.
+        // Openen zet een stap in de browsergeschiedenis, zodat de terugknop van de telefoon
+        // alleen dit scherm sluit en niet de hele app.
+        let feestFrame = null;
+
+        function openFeest() {
+            const ov = document.getElementById('feest-overlay');
+            if (ov.classList.contains('show')) return;
+            let klaar = false;
+            try { klaar = !!feestFrame?.contentWindow?.feestOpen; } catch (e) {}
+            if (!klaar) {
+                // Eerste keer, of de vorige keer mislukte het laden (geen internet).
+                feestFrame?.remove();
+                feestFrame = document.createElement('iframe');
+                feestFrame.title = 'Feestbestelling patisserie';
+                feestFrame.src = 'feest.html?v=' + encodeURIComponent(APP_VERSIE);
+                ov.appendChild(feestFrame);
+            }
+            ov.classList.add('show');
+            document.body.style.overflow = 'hidden';
+            history.pushState({ feest: true }, '');
+            if (klaar) feestFrame.contentWindow.feestOpen();
+        }
+
+        function sluitFeest() {
+            if (history.state?.feest) history.back(); // popstate hieronder sluit het scherm
+            else verbergFeest();
+        }
+
+        function verbergFeest() {
+            document.getElementById('feest-overlay').classList.remove('show');
+            document.body.style.overflow = '';
+        }
+
+        window.addEventListener('popstate', verbergFeest);
+
         // ===== INIT =====
         // Vaste sluitingsdagen (eigenaar 30-11-2026): kerstdag en nieuwjaar is de winkel
         // ALTIJD dicht. Die dagen worden nooit opgeslagen (geen "dag met nullen": dat zou
