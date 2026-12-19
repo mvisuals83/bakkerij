@@ -6675,7 +6675,7 @@
         // Handmatig ophogen bij elke wijziging. Samen met de datum van het bestand
         // zelf zie je in Instellingen meteen of je telefoon de nieuwe versie al
         // binnen heeft, of dat je nog even op de cache moet wachten.
-        const APP_VERSIE = 'v2026-12-19.2';
+        const APP_VERSIE = 'v2026-12-19.3';
 
         function toonVersie() {
             const el = document.getElementById('app-versie');
@@ -7042,6 +7042,12 @@
                 }
                 if (byKey.app) {
                     SETTINGS = { ...SETTINGS, ...byKey.app };
+                    // Bug 19-12-2026: een toestel dat de kerst-/zomerperiode al lokaal had toegevoegd
+                    // (vlag true) kreeg hier de oude cloudlijst `perioden` zonder die periodes, en
+                    // de vlag hield migrateSettings() tegen. Bij de eerste bewaring (12-12) waren ze
+                    // zo voor iedereen weg. De vlaggen horen bij de lijst: kent de cloud de vlag niet,
+                    // dan is zijn lijst nog niet aangevuld en moet migrateSettings() dat opnieuw doen.
+                    ['kalenderV1', 'kerstV1'].forEach(v => { if (!byKey.app[v]) delete SETTINGS[v]; });
                     localStorage.setItem('bakkerij_settings', JSON.stringify(SETTINGS));
                 }
                 if (byKey.products) {
