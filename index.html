@@ -939,11 +939,14 @@
             flex-direction: column; background: var(--bg-darkest);
         }
         #feest-overlay.show { display: flex; }
-        .feest-terug {
-            flex: none; padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px;
-            background: var(--tabs-bg); border: none; border-bottom: 1px solid var(--border-light);
-            color: var(--primary); font-family: inherit; font-size: 0.9rem; font-weight: 600;
-            text-align: left; cursor: pointer;
+        .feest-balk {
+            flex: none; display: flex; justify-content: space-between;
+            padding-top: env(safe-area-inset-top, 0px);
+            background: var(--tabs-bg); border-bottom: 1px solid var(--border-light);
+        }
+        .feest-balk button {
+            padding: 12px 14px; background: none; border: none; color: var(--primary);
+            font-family: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer;
         }
         #feest-overlay iframe { flex: 1; width: 100%; min-height: 0; border: 0; }
 
@@ -1040,7 +1043,10 @@
 
     <!-- Feestbestelling patisserie: los bestand feest.html, pas geladen bij de eerste tik. -->
     <div id="feest-overlay">
-        <button type="button" class="feest-terug" onclick="sluitFeest()">‹ Terug naar Bakkerij</button>
+        <div class="feest-balk">
+            <button type="button" onclick="sluitFeest()">‹ Terug naar Bakkerij</button>
+            <button type="button" id="feest-ververs" onclick="verversFeest()">↻ Refresh</button>
+        </div>
     </div>
 
     <nav class="tabs">
@@ -6675,7 +6681,7 @@
         // Handmatig ophogen bij elke wijziging. Samen met de datum van het bestand
         // zelf zie je in Instellingen meteen of je telefoon de nieuwe versie al
         // binnen heeft, of dat je nog even op de cache moet wachten.
-        const APP_VERSIE = 'v2026-12-20.1';
+        const APP_VERSIE = 'v2026-12-20.2';
 
         function toonVersie() {
             const el = document.getElementById('app-versie');
@@ -6818,8 +6824,9 @@
         }
 
         async function afmelden() {
-            if (!confirm('Afmelden? Je moet dan opnieuw je wachtwoord invullen.')) return;
-            try { await supabaseClient?.auth.signOut(); } catch (e) {}
+            if (!confirm('Dit toestel afmelden? Je hebt dan de gebruikersnaam en het wachtwoord nodig om weer binnen te geraken. Andere toestellen blijven aangemeld.')) return;
+            // scope 'local': de standaard ('global') meldt ELK toestel af, en iedereen deelt één login.
+            try { await supabaseClient?.auth.signOut({ scope: 'local' }); } catch (e) {}
             setDbStatus('🔒 Niet aangemeld');
             toonLogin();
         }
@@ -7167,9 +7174,14 @@
         // Het kader blijft na sluiten bestaan: wat nog verstuurd wordt, wordt niet afgebroken.
         // Openen zet een stap in de browsergeschiedenis, zodat de terugknop van de telefoon
         // alleen dit scherm sluit en niet de hele app.
+        // feest.html heeft een eigen versienummer (onderaan Uitleg): een update daarvan raakt
+        // index.html en APP_VERSIE niet. Het adres is elke keer uniek, dus nooit een oude cache.
         let feestFrame = null;
+        const feestAdres = () => 'feest.html?t=' + Date.now();
 
-        function openFeest() {
+        // herladen = de pagina werd ververst terwijl dit scherm openstond: de stap in de
+        // geschiedenis bestaat dan al.
+        function openFeest(herladen) {
             const ov = document.getElementById('feest-overlay');
             if (ov.classList.contains('show')) return;
             let klaar = false;
@@ -7179,13 +7191,30 @@
                 feestFrame?.remove();
                 feestFrame = document.createElement('iframe');
                 feestFrame.title = 'Feestbestelling patisserie';
-                feestFrame.src = 'feest.html?v=' + encodeURIComponent(APP_VERSIE);
+                feestFrame.src = feestAdres();
                 ov.appendChild(feestFrame);
             }
             ov.classList.add('show');
             document.body.style.overflow = 'hidden';
-            history.pushState({ feest: true }, '');
+            if (herladen !== true) history.pushState({ feest: true }, '');
             if (klaar) feestFrame.contentWindow.feestOpen();
+        }
+
+        // Eerst kijken of het bestand bereikbaar is: zonder internet blijft het open scherm staan.
+        // Wat nog niet verstuurd was, staat op het toestel en gaat na het verversen alsnog weg.
+        async function verversFeest() {
+            const knop = document.getElementById('feest-ververs');
+            knop.disabled = true;
+            knop.textContent = 'Laden…';
+            const adres = feestAdres();
+            let ok = false;
+            try {
+                const stop = window.AbortSignal?.timeout ? AbortSignal.timeout(8000) : undefined;
+                ok = (await fetch(adres, { cache: 'no-store', signal: stop })).ok;
+            } catch (e) {}
+            if (ok) feestFrame.contentWindow.location.replace(adres);
+            knop.textContent = ok ? '✓ Klaar' : '⚠ Geen internet';
+            setTimeout(() => { knop.textContent = '↻ Refresh'; knop.disabled = false; }, 2000);
         }
 
         function sluitFeest() {
@@ -7294,6 +7323,7 @@
             renderPlanning();
             updateWeather();
             toonVersie();
+            if (history.state?.feest) openFeest(true); // pagina ververst in de feestbestelling
             await initSupabase();
         }
 
