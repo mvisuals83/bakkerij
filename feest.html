@@ -149,6 +149,8 @@ span.nm{cursor:default}
 .yr h3{margin:0;font-family:var(--display);font-weight:400;font-size:20px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .yr ul{margin:0;padding-left:18px;font-size:13px;color:var(--muted)}
 .tag{font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--soft);color:var(--muted);font-family:var(--ui)}
+.pil{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:20;padding:8px 16px;border-radius:999px;background:var(--good);color:var(--card);font-size:13px;font-weight:700;white-space:nowrap;box-shadow:0 2px 10px rgb(0 0 0/.3);opacity:0;transition:opacity .2s;pointer-events:none}
+.pil.aan{opacity:1}.pil.bezig{background:var(--ink);color:var(--bg)}.pil.warn{background:var(--warn)}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:380px){.colh,.item{grid-template-columns:1fr 112px 56px}.o4{grid-template-columns:1fr 100px 36px 52px}.o4 .step button{width:29px}.kl{width:36px}.step button{width:34px}.vrow{grid-template-columns:84px 1fr 40px 42px}}
 </style>
@@ -161,6 +163,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div></header>
 <div class="vbar"><div class="wrap" id="vbar"></div></div>
 <main class="wrap" id="main"></main>
+<div class="pil" id="pil" role="status"></div>
 
 <script>
 // ================= DATA =================
@@ -206,7 +209,12 @@ async function flush(id){clearTimeout(tmr[id]);if(!db||!OUT[id])return;
   catch(e){fails[id]=(fails[id]||0)+1;tmr[id]=setTimeout(()=>flush(id),Math.min(30000,3000*fails[id]))}
   busy[id]=false;status()}
 function flushAll(){Object.keys(OUT).forEach(flush)}
-function setSync(t,w){const el=document.getElementById('sync');el.textContent=t;el.classList.toggle('warn',!!w)}
+let bewaart=false,pilT=null;
+function setSync(t,w){const el=document.getElementById('sync');el.textContent=t;el.classList.toggle('warn',!!w);
+  // zelfde melding onderaan in beeld: de kop scrolt weg tijdens het tellen
+  const p=document.getElementById('pil');
+  if(waiting()){bewaart=true;clearTimeout(pilT);p.textContent=w?t:'Opslaan…';p.className='pil aan '+(w?'warn':'bezig')}
+  else if(bewaart&&!w){bewaart=false;p.textContent='Opgeslagen ✓';p.className='pil aan';clearTimeout(pilT);pilT=setTimeout(()=>p.classList.remove('aan'),1800)}}
 function status(){const w=waiting()?' · staat op deze gsm':'';
   if(aangemeld===false)return setSync('⚠ niet aangemeld'+w,true);
   if(!db)return setSync(aangemeld===null?'verbinden…':'⚠ geen verbinding'+w,aangemeld!==null);
@@ -224,6 +232,11 @@ function items(e,s){return e.variants&&s.variant==='zonder'?e.items.filter(i=>i.
 const all=(e,s)=>[...items(e,s),...EXTRA];
 function planOf(e,s,i){const v=s.plan[i.k];if(has(v))return +v;return e.variants&&s.variant==='zonder'?i.alt:i.plan}
 function tgt(e,s,i,d){const p=planOf(e,s,i);if(e.days.length===1)return p;const r=i.plan&&i.d1!=null?i.d1/i.plan:.6;const a=Math.round(p*r);return d===0?a:p-a}
+// Leeg = 0 zodra de dag afgesloten is en er iets geteld werd. Bewust NIET als 0 wegschrijven:
+// dat zou een cijfer kunnen wissen dat de andere telefoon net ingaf. Heropenen = weer leeg.
+const telKlaar=(s,dk)=>!!s.lock[dk]&&Object.values(s.stock[dk]).some(has);
+const restGeteld=s=>Object.values(s.rest).some(has);
+const tel1=(s,k)=>has(s.stock.d1[k])?s.stock.d1[k]:telKlaar(s,'d1')?0:null;
 const restPct=s=>has(s.restPct)?+s.restPct:(E().rest||DEF_REST);
 function compensate(its,res,ex){Object.keys(ex).forEach(f=>{let x=ex[f];
   its.filter(i=>i.f===f&&i.s>=4).sort((a,b)=>b.s-a.s).forEach(i=>{const r=res[i.k];const cut=Math.min(r.base,Math.floor(x/i.s));
@@ -235,7 +248,7 @@ function calc(e,s){const its=items(e,s),d0={},ex0={};
   compensate(its,d0,ex0);finalize(s,'d0',its,d0);
   if(e.days.length<2)return[d0,null];
   const d1={},ex1={},f=restPct(s)/100;
-  its.forEach(i=>{const t=tgt(e,s,i,1),cv=s.stock.d1[i.k];let have=0,info=null;
+  its.forEach(i=>{const t=tgt(e,s,i,1),cv=tel1(s,i.k);let have=0,info=null;
     if(has(cv)){const C=+cv,start=n(s.stock.d0[i.k])+d0[i.k].ray,sold=Math.max(0,start-C),R=Math.min(C,Math.round(sold*f/(1-f)));have=C-R;info={C,sold,R}}
     d1[i.k]={t,have,base:Math.max(0,t-have),note:'',info};if(have>t)add(ex1,i.f,(have-t)*i.s)});
   compensate(its,d1,ex1);finalize(s,'d1',its,d1);return[d0,d1]}
@@ -255,9 +268,9 @@ function histYears(e){return Object.keys(HIST[e.hk]).map(Number).sort((a,b)=>a-b
 function cmpYear(e){const ys=histYears(e);let i=ui.cmp[e.id];if(i==null||i<0||i>=ys.length){i=ys.length-1;while(i>0&&HIST[e.hk][ys[i]].incomplete)i--}return{i,y:ys[i],h:HIST[e.hk][ys[i]],ys}}
 function dlt(a,b){if(!b)return'';const d=Math.round((a-b)/b*100);return`<span class="delta ${d>=0?'up':'down'}">${d>=0?'+':'−'}${Math.abs(d)}%</span>`}
 // echte verkoop dag 1 en aandeel na bestelmoment, uit de start van dag 2
-function dayStats(e,s,c){if(!c[1])return null;let s1=0,after=0,base=0,cnt=0;
-  items(e,s).forEach(i=>{const r=s.rest[i.k];if(!has(r))return;cnt++;const sold1=Math.max(0,n(s.stock.d0[i.k])+c[0][i.k].ray-+r);s1+=sold1*i.s;
-    const C=s.stock.d1[i.k];if(has(C)){after+=Math.max(0,+C-+r)*i.s;base+=sold1*i.s}});
+function dayStats(e,s,c){if(!c[1]||!restGeteld(s))return null;let s1=0,after=0,base=0,cnt=0;
+  items(e,s).forEach(i=>{const r=n(s.rest[i.k]);cnt++;const sold1=Math.max(0,n(s.stock.d0[i.k])+c[0][i.k].ray-+r);s1+=sold1*i.s;
+    const C=tel1(s,i.k);if(has(C)){after+=Math.max(0,+C-+r)*i.s;base+=sold1*i.s}});
   return cnt?{s1,cnt,after:base?pct(after,base):null}:null}
 
 // ================= WEERGAVE =================
@@ -322,12 +335,12 @@ function viewDay(e,s,c,d){const day=e.days[d],dk='d'+d,r=c[d],locked=!!s.lock[dk
   ORDF.forEach(f=>{const fi=its.filter(i=>i.f===f);if(!fi.length)return;
     h+=`<section class="group">${groupHead(e,f,vb,tot)}<div class="colh o4"><span>Product</span><span>${cnt}</span><span>Klant</span><span>Totaal</span></div>`;
     fi.forEach(i=>{const x=r[i.k];const cls=x.done?'done':x.stale?'stale':(x.order===0?'zero':'');
-      let sub=d===0?`doel ${x.t}`:startMode?`geteld 14u: ${has(s.stock.d1[i.k])?s.stock.d1[i.k]:'–'}`:(x.info?`doel ${x.t} · rest verwacht ${x.have}`:`doel ${x.t} · nog niet geteld`);
+      let sub=d===0?`doel ${x.t}`:startMode?`geteld 14u: ${tel1(s,i.k)??'–'}`:(x.info?`doel ${x.t} · rest verwacht ${x.have}`:`doel ${x.t} · nog niet geteld`);
       if(x.note)sub+=` · <span class="note">${x.note}</span>`;if(x.ovr)sub+=` · berekend ${x.calc}`;
       if(x.stale)sub+=` · <span class="note">ingevuld ${s.done[dk][i.k]}</span>`;
       const kind=d===0?'stock':startMode?'rest':'stock',sv=kind==='rest'?s.rest[i.k]:s.stock[dk][i.k];
       h+=`<div class="item o4 ${cls}"><button class="nm" type="button" data-tick="${i.k}" ${locked?'disabled':''}><span class="ck">${x.stale?'!':'✓'}</span><span><span>${esc(i.label)}</span><small>${sub}</small></span></button>
-        ${stepper(kind,i.k,sv,locked&&d===1&&kind!=='rest',d===1?'–':0)}
+        ${stepper(kind,i.k,sv,locked&&d===1&&kind!=='rest',d===1&&!(startMode?restGeteld(s):telKlaar(s,'d1'))?'–':0)}
         <input class="kl" id="kl-${dk}-${i.k}" inputmode="numeric" data-klant="${i.k}" value="${x.klant||''}" placeholder="0" aria-label="Klant ${esc(i.label)}" ${locked?'disabled':''}>
         <div class="out"><input id="o-${dk}-${i.k}" inputmode="numeric" data-ord="${i.k}" class="${x.ovr?'ovr':''} ${x.order===0?'zero':''}" value="${x.order}" aria-label="Totaal bestellen ${esc(i.label)}" ${locked?'disabled':''}><small>${x.klant?`rayon ${x.ray}`:x.ovr?'aangepast':'stuks'}</small></div></div>`});
     h+='</section>'});
@@ -335,7 +348,7 @@ function viewDay(e,s,c,d){const day=e.days[d],dk='d'+d,r=c[d],locked=!!s.lock[dk
   h+=xoBlock(s,dk,locked);
   const ovr=its.some(i=>has(s.ord[dk][i.k])&&s.ord[dk][i.k]!==r[i.k].calc&&!r[i.k].done);
   if(!locked)h+=`<div class="card"><button class="btn1" type="button" data-act="lock" data-k="${dk}">Bestelling ${day.chip} afsluiten</button>
-    <p class="tips">Na afsluiten liggen de bestelde aantallen vast. ${d===1?'De start van '+day.chip:'De start van '+day.chip+' (vóór opening)'} kan je daarna nog tellen. Heropenen kan altijd.</p>
+    <p class="tips">Wat er niet is, mag je leeg laten: na afsluiten telt leeg als 0. De bestelde aantallen liggen dan vast. ${d===1?'De start van '+day.chip:'De start van '+day.chip+' (vóór opening)'} kan je daarna nog tellen. Heropenen kan altijd.</p>
     ${ovr?(confirmKey==='resetord'?`<div class="alert">Aangepaste aantallen (niet ingevuld) terug naar de berekening? <button class="btn2" type="button" data-act="resetord" data-k="${dk}">Ja</button><button class="btn2" type="button" data-act="cancel">Nee</button></div>`:`<div><button class="btn2" type="button" data-act="askresetord">Aanpassingen terug naar berekening</button></div>`):''}</div>`;
   return h}
 function xoBlock(s,dk,locked){const xs=Object.entries(s.xo[dk]||{}).filter(([,x])=>x);
@@ -472,8 +485,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
   if(b.dataset.xtick){const x=s.xo[ui.step][b.dataset.xtick];put(['xo',ui.step,b.dataset.xtick,'done'],has(x.done)&&+x.done===+x.q?null:n(x.q));render();return}
   if(!['askreopen','askresetord','askresetplan','delnote','delxo'].includes(a))confirmKey=null;
   switch(a){
-   case'lock':{const k=b.dataset.k;if(k[0]==='d'){const r=calc(e,s)[+k[1]];items(e,s).forEach(i=>{if(!has(s.ord[k][i.k]))put(['ord',k,i.k],r[i.k].ray)})}
-     put(['lock',k],new Date().toISOString());put(['lockedOnce',k],true);render();scrollTo(0,0);break}
+   case'lock':sluitAf(b);break;
    case'askreopen':confirmKey='reopen-'+b.dataset.k;render();break;
    case'reopen':put(['lock',b.dataset.k],null);render();break;
    case'askresetord':confirmKey='resetord';render();break;
@@ -486,6 +498,12 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
      put(['xo',ui.step,'x'+Date.now().toString(36)],{n:nm,q,done:null});render();break}
    case'delxo':if(confirmKey==='delxo-'+b.dataset.k){put(['xo',ui.step,b.dataset.k],null);confirmKey=null}else confirmKey='delxo-'+b.dataset.k;render();break;
    case'delnote':if(confirmKey==='deln-'+b.dataset.k){put(['notes',b.dataset.k],null);confirmKey=null}else confirmKey='deln-'+b.dataset.k;render();break}});
+// Eerst de laatste cijfers van de andere telefoon ophalen (max 4 s), dan pas de aantallen vastleggen.
+async function sluitAf(b){const id=E().id,k=b.dataset.k,stap=ui.step;b.disabled=true;b.textContent='Even controleren…';
+  await Promise.race([haal(),new Promise(r=>setTimeout(r,4000))]);
+  const e=E(),s=st();if(e.id!==id||ui.step!==stap||s.lock[k]){render();return}
+  if(k[0]==='d'){const r=calc(e,s)[+k[1]];items(e,s).forEach(i=>{if(!has(s.ord[k][i.k]))put(['ord',k,i.k],r[i.k].ray)})}
+  put(['lock',k],new Date().toISOString());put(['lockedOnce',k],true);render();scrollTo(0,0)}
 // cijfers worden al bewaard tijdens het typen; het scherm wordt bijgewerkt bij het verlaten van het veld
 function applyInput(t){const s=st(),dk=ui.step;
   if(t.dataset.kind){setVal(t.dataset.kind,t.dataset.k,t.value);return true}
@@ -508,7 +526,7 @@ document.addEventListener('focusout',()=>{if(needRender){needRender=false;setTim
 // publiek: zonder login geeft de database niets terug.
 const SUPABASE_URL='https://ukkvaewmnedznviqnotr.supabase.co';
 const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVra3ZhZXdtbmVkem52aXFub3RyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjUyODY5NjMsImV4cCI6MjA4MDg2Mjk2M30.J_2OPImNOrrBlwjztqRmUS7Qs9Y3RF1qT6D9x4-C5UE';
-let sb=null,haalt=false,basisVers=false;
+let sb=null,basisVers=false;
 const tijd=q=>window.AbortSignal&&AbortSignal.timeout?q.abortSignal(AbortSignal.timeout(15000)):q;
 // zichtbaar = tabblad open EN het kader in index.html open
 const zichtbaar=()=>{if(document.visibilityState!=='visible')return false;try{return!window.frameElement||frameElement.getClientRects().length>0}catch(_){return true}};
@@ -518,7 +536,9 @@ function neem(id,data){if(!S[id])return;const b=norm(data);if(OUT[id])deepMerge(
   if(canon(nw)===canon(S[id]))return;S[id]=nw;saveLocal();
   if(id===E().id){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName))needRender=true;else render()}}
 function melding(t){if(!EVENTS.length)$('#main').innerHTML=`<div class="card"><p>${t}</p></div>`}
-async function haal(){if(!sb||haalt)return;haalt=true;const v=wijz;
+let haalt=null;
+function haal(){if(!sb)return Promise.resolve();return haalt||(haalt=haalNu().finally(()=>{haalt=null;status()}))}
+async function haalNu(){const v=wijz;
   try{const{data:a,error:ae}=await sb.auth.getSession();if(ae)throw ae;
     if(!a.session){aangemeld=false;db=false;melding('Je bent niet aangemeld. Sluit dit scherm, meld je aan in de Bakkerij-app en open het opnieuw.');return}
     aangemeld=true;
@@ -531,7 +551,7 @@ async function haal(){if(!sb||haalt)return;haalt=true;const v=wijz;
     if(v===wijz&&!Object.values(busy).some(Boolean))data.forEach(r=>{if(r.id!=='basis')neem(r.id,r.data)});
     flushAll()}
   catch(e){db=false;if(aangemeld===null)aangemeld=undefined;melding('Geen verbinding. Controleer het internet en probeer opnieuw.')}
-  finally{haalt=false;status()}}
+}
 window.feestOpen=()=>{zetThema();haal()};
 try{const b=JSON.parse(localStorage.getItem('fb-basis')||'null');if(b)start(b);else melding('Laden…')}catch(_){melding('Laden…')}
 status();
