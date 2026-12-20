@@ -169,6 +169,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 // ================= DATA =================
 // Historiek, plancijfers en uitlegteksten staan NIET in dit bestand: de GitHub-repo is publiek.
 // Ze komen uit Supabase (tabel feestbestellingen, rij 'basis') en worden op de gsm bewaard.
+// Eigen versienummer, los van APP_VERSIE in index.html. Ophogen bij elke wijziging aan dit bestand.
+const FEEST_VERSIE='feest 2026-12-20.2';
 let HIST={},EVENTS=[],HELP={regels2:[],regels1:[],lev:[]};
 const EXTRA=[1,2,3,4,5,6,7,8].map(s=>({f:'Extra',s,k:'Extra-'+s,label:'Gebak '+s+'p',x:true}));
 const FLAV=['Slagroom','Moka','Vanille','Choco','Speciaal','Extra'];
@@ -452,7 +454,8 @@ function viewHelp(e,s){const D=e.days,two=D.length>1,R=restPct(s);
     two?`Open: ${D[0].chip} tot ${D[0].close}, ${D[1].chip} tot ${D[1].close}. De dag erna dicht.`:'Open: zaterdag, zondag en maandag (halve dagen).'])}</div>
   <div class="card help"><span class="lbl">Voor een nieuwe chat met Claude</span>
     <p>Open een chat in de map van de Bakkerij-app en vraag: <i>"Lees feest.html en de tabel feestbestellingen."</i> Alle cijfers, notities, historiek en regels staan daarin.</p>
-    <p class="tips">Na het feest worden de cijfers van dit jaar de historiek voor het volgende plan. Het nieuwe plan maak je in een nieuwe chat.</p></div>`}
+    <p class="tips">Na het feest worden de cijfers van dit jaar de historiek voor het volgende plan. Het nieuwe plan maak je in een nieuwe chat.</p>
+    <p class="tips">Versie: ${FEEST_VERSIE}</p></div>`}
 function viewNotes(e,s){const ns=Object.entries(s.notes).filter(([,x])=>x).sort((a,b)=>a[1].t<b[1].t?1:-1);
   return`<div class="card notes"><span class="lbl">Notities ${e.name.toLowerCase()} ${e.year}</span>
     <textarea id="note-new" placeholder="Bv. slagroom 1p op om 15u, choco 4p bleef liggen…">${esc(draft(e))}</textarea>
