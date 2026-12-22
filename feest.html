@@ -167,7 +167,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 // Historiek, plancijfers en uitlegteksten staan NIET in dit bestand: de GitHub-repo is publiek.
 // Ze komen uit Supabase (tabel feestbestellingen, rij 'basis') en worden op de gsm bewaard.
 // Eigen versienummer, los van APP_VERSIE in index.html. Ophogen bij elke wijziging aan dit bestand.
-const FEEST_VERSIE='feest 2026-12-22.2';
+const FEEST_VERSIE='feest 2026-12-22.3';
 let HIST={},EVENTS=[],HELP={regels2:[],regels1:[],lev:[]};
 const EXTRA=[1,2,3,4,5,6,7,8].map(s=>({f:'Extra',s,k:'Extra-'+s,label:'Gebak '+s+'p',x:true}));
 const FLAV=['Slagroom','Moka','Vanille','Choco','Speciaal','Extra'];
@@ -322,9 +322,9 @@ function groupHead(e,f,by,tot){const cy=cmpYear(e),hv=cy.h.by[f]||0,v=by[f]||0;
     <span class="gv"><b>${v} pers</b> · ${pct(v,tot)}%<br>${f==='Extra'?'niet bij te bestellen':`${cy.y}: ${hv} ${hv?dlt(v,hv):''}`}</span></div>`}
 function stepper(kind,k,v,dis,ph){return`<div class="step${dis?' off':''}"><button type="button" data-kind="${kind}" data-k="${k}" data-d="-1" aria-label="min" ${dis?'disabled':''}>−</button><input id="in-${kind}-${k}" inputmode="numeric" data-kind="${kind}" data-k="${k}" value="${has(v)?v:''}" placeholder="${ph??0}" ${dis?'disabled':''}><button type="button" data-kind="${kind}" data-k="${k}" data-d="1" aria-label="plus" ${dis?'disabled':''}>+</button></div>`}
 function fmtT(d){return d.toLocaleDateString('nl-BE',{day:'numeric',month:'short'})+' '+d.toLocaleTimeString('nl-BE',{hour:'2-digit',minute:'2-digit'})}
-function lockBanner(k,label){const s=st();if(!s.lock[k])return'';const w=new Date(s.lock[k]);
-  return confirmKey==='reopen-'+k?`<div class="lockban alert">${label} heropenen? Daarna kan alles weer gewijzigd worden.<span><button class="btn2" type="button" data-act="reopen" data-k="${k}">Ja, heropen</button> <button class="btn2" type="button" data-act="cancel">Nee</button></span></div>`
-   :`<div class="lockban"><span>🔒 ${label} afgesloten${isNaN(w)?'':' op '+fmtT(w)}</span><button class="btn2" type="button" data-act="askreopen" data-k="${k}">Heropenen</button></div>`}
+function lockBanner(k,label){const s=st();if(!s.lock[k])return'';
+  return confirmKey==='reopen-'+k?`<div class="lockban alert">${label} heropenen? <span><button class="btn2" type="button" data-act="reopen" data-k="${k}">Ja, heropen</button> <button class="btn2" type="button" data-act="cancel">Nee</button></span></div>`
+   :`<div class="lockban"><span>🔒 Afgesloten</span><button class="btn2" type="button" data-act="askreopen" data-k="${k}">Heropenen</button></div>`}
 function mixBlock(sets){const used=FLAV.filter(f=>sets.some(([,b])=>b[f]>0));
   const last=sets[sets.length-1][1],lt=used.reduce((a,f)=>a+(last[f]||0),0);
   return`<div class="mix">${sets.map(([l,b])=>{const t=used.reduce((a,f)=>a+(b[f]||0),0);
@@ -335,16 +335,14 @@ function mixAlert(plan,now){const tp=ORDF.reduce((a,f)=>a+(plan[f]||0),0),tn=ORD
   return off.length?`<div class="alert">Verdeling wijkt af van het plan: ${off.map(([f,d])=>`${fname(E(),f)} ${d>0?'+':''}${d} pt`).join(', ')}.</div>`:`<div class="alert ok">Smaakverdeling zit goed t.o.v. het plan.</div>`}
 
 function viewDay(e,s,c){const N=nu(),w=N.w;
-  const deel=w.start!=null&&w.order!=null?`<div class="seg deel" role="group" aria-label="Deel van de dag"><button type="button" data-part="start" aria-pressed="${N.part==='start'}">1. Ochtend: start tellen${startKlaar(s,w.start)?' ✓':''}</button><button type="button" data-part="order" aria-pressed="${N.part==='order'}">2. ±14u: bestelling voor ${e.days[w.order].l}${s.lock['d'+w.order]?' ✓':''}</button></div>`:'';
+  const deel=w.start!=null&&w.order!=null?`<div class="seg deel" role="group" aria-label="Deel van de dag"><button type="button" data-part="start" aria-pressed="${N.part==='start'}">Start tellen${startKlaar(s,w.start)?' ✓':''}</button><button type="button" data-part="order" aria-pressed="${N.part==='order'}">Bestellen${s.lock['d'+w.order]?' ✓':''}</button></div>`:'';
   return deel+(N.part==='start'?viewStart(e,s,c,w):viewOrder(e,s,c,w,N))}
 // 's morgens: wat staat er nog, zonder de levering van vandaag
 function viewStart(e,s,c,w){const j=w.start,day=e.days[j],kind=j===0?'start0':'rest',map=mapVan(s,kind),r=c[j],its=items(e,s),klaar=startKlaar(s,j),vb=volBy(e,s,c),tot=sum(vb);
   const geteld=j===0?startGeteld(s):restGeteld(s),gis=k=>j===0?s.stock.pre[k]:tel1(s,k),ds=j===1?dayStats(e,s,c):null;
-  const knop=klaar?`<div class="lockban"><span>✓ Start ${day.l} is geteld. Verbeteren kan nog.</span><button class="btn2" type="button" data-act="startopen" data-k="${j}">Toch niet klaar</button></div>`:'';
-  let h=knop+`<div class="card"><p class="wat">Start tellen · ${day.l}</p>
-    <p><b>Vóór opening.</b> Tel wat er nog staat, ook Carrefour onderaan. <b>De levering van vandaag niet meetellen</b>, die telt de app er zelf bij.</p>
-    <p class="tips">${w.order!=null?`Telt mee voor de bestelling van straks (voor ${e.days[w.order].l}).`:'Enkel om te weten wat er verkocht is. Verandert geen bestelling.'}</p>
-    ${ds?`<div class="kv"><span>Verkocht op ${e.days[0].l}</span><span>${ds.s1} pers</span></div>`:''}</div>`;
+  let h=`<div class="card"><p class="wat">Start tellen · ${day.l}</p>
+    <p>Vóór opening, <b>zonder de levering van vandaag</b>. Ook Carrefour, onderaan.</p>
+    ${w.order==null?'<p class="tips">Enkel cijfers, verandert geen bestelling.</p>':''}</div>`;
   ORDF.forEach(f=>{const fi=its.filter(i=>i.f===f);if(!fi.length)return;
     h+=`<section class="group">${groupHead(e,f,vb,tot)}<div class="colh"><span>Product</span><span>Start</span><span>Samen</span></div>`;
     fi.forEach(i=>{const x=r[i.k],g=gis(i.k);
@@ -352,7 +350,9 @@ function viewStart(e,s,c,w){const j=w.start,day=e.days[j],kind=j===0?'start0':'r
         <div class="out"><b>${n(map[i.k])+x.ray}</b><small>stuks</small></div></div>`});
     h+='</section>'});
   h+=extraBlock(e,s,c,vb,tot,kind,false);
-  if(!klaar)h+=`<div class="card"><button class="btn1" type="button" data-act="startklaar" data-k="${j}">Start geteld${w.order!=null?': verder naar de bestelling':''}</button><p class="tips">Wat er niet is, mag je leeg laten: leeg telt als 0.</p></div>`;
+  h+=klaar?`<div class="lockban"><span>✓ Start geteld</span><button class="btn2" type="button" data-act="startopen" data-k="${j}">Toch niet klaar</button></div>`
+    :`<div class="card"><button class="btn1" type="button" data-act="startklaar" data-k="${j}">Start geteld</button><p class="tips">Leeg telt als 0.</p></div>`;
+  if(ds)h+=`<div class="card"><div class="kv"><span>Verkocht op ${e.days[0].l}</span><span>${ds.s1} pers</span></div></div>`;
   return h}
 // ±14u: tellen en bestellen voor de volgende dag
 function viewOrder(e,s,c,w,N){const d=w.order,day=e.days[d],dk=N.dk,kind=N.kind,r=c[d],locked=!!s.lock[dk],its=items(e,s),map=mapVan(s,kind);
@@ -361,18 +361,9 @@ function viewOrder(e,s,c,w,N){const d=w.order,day=e.days[d],dk=N.dk,kind=N.kind,
   const needI=its.filter(i=>r[i.k].order>0||r[i.k].stale),need=needI.length+XO.length,done=needI.filter(i=>r[i.k].done).length+XO.filter(xOk).length,stale=its.filter(i=>r[i.k].stale).length+XO.filter(x=>has(x.done)&&!xOk(x)).length;
   const totSt=its.reduce((a,i)=>a+r[i.k].order,0)+xSt,kl=its.reduce((a,i)=>a+r[i.k].klant,0)+xSt,rayP=its.reduce((a,i)=>a+r[i.k].ray*i.s,0);
   const R=its.reduce((a,i)=>a+(r[i.k].info?r[i.k].info.R*i.s:0),0),L=its.reduce((a,i)=>a+r[i.k].have*i.s,0),cnt=its.filter(i=>r[i.k].info).length;
-  const volg=werkdagen(e)[d+1];
   let h='';
-  if(!locked&&w.start!=null&&!startKlaar(s,w.start))h+=`<div class="alert"><b>Start van ${w.t} is nog niet klaar.</b> Zonder die telling kan de bestelling te laag uitkomen. <button class="btn2" type="button" data-part="start">Naar start tellen</button></div>`;
-  h+=!locked&&need&&done===need&&!stale?`<div class="card"><p><b>Alles staat op de bestelsite.</b> Sluit de bestelling nu af, dan liggen de aantallen vast.</p><button class="btn1" type="button" data-act="lock" data-k="${dk}">${naam} afsluiten</button></div>`:!locked&&done>0?`<div class="alert">Nog niet afgesloten. Sluit af zodra alles op de bestelsite staat.</div>`:'';
-  h+=lockBanner(dk,'Bestelling voor '+day.l);
-  if(locked)h+=`<div class="alert ok"><b>Klaar.</b> Volgende: ${volg.t} vóór opening de start tellen. <button class="btn2" type="button" data-step="${volg.k}">Tab ${volg.t}</button></div>`;
-  h+=`<div class="card"><p class="wat">${naam}</p>
-    ${locked?'':`<ol class="doe"><li>Tel wat er nu staat (${w.t} ±14u), ook Carrefour onderaan.</li><li>Vul de klantbestellingen in.</li><li>Neem Totaal over op de bestelsite en tik de naam aan.</li><li>Sluit onderaan af.</li></ol>
-    <p class="tips">${d===0?'De telling bepaalt het Totaal. Wat je vandaag na het tellen nog verkoopt, is niet afgetrokken.':`De telling bepaalt het Totaal. De app trekt zelf af wat je tot ${e.days[0].close} nog verkoopt.`} Carrefour wordt niet van de bestelling afgetrokken: staat er veel, verlaag dan zelf het Totaal.</p>`}
-    <div class="kv"><span>Totaal bestellen</span><span>${totSt} stuks</span><span>waarvan klant</span><span>${kl} stuks</span><span>Rayon</span><span>${rayP} pers</span><span>Ingevuld op bestelsite</span><span>${done}/${need}</span>${d===1&&cnt?`<span>Verwachte verkoop tot sluiting</span><span>${R} pers</span><span>Verwachte rest bij sluiting</span><span>${L} pers</span>`:''}</div>
-    ${stale?`<div class="alert">${stale} product${stale>1?'en':''} gewijzigd na het invullen: pas aan op de bestelsite (oranje).</div>`:''}
-    ${mixBlock([['Plan',pb],['Volume nu',vb]])}${mixAlert(pb,vb)}</div>`;
+  if(!locked&&w.start!=null&&!startKlaar(s,w.start))h+=`<div class="alert"><b>Start nog niet geteld.</b> De bestelling kan te laag uitkomen.</div>`;
+  h+=`<div class="card"><p class="wat">${naam}</p>${locked?'':'<p>±14u: tellen, klant invullen, Totaal overnemen op de bestelsite en de naam aantikken.</p>'}</div>`;
   ORDF.forEach(f=>{const fi=its.filter(i=>i.f===f);if(!fi.length)return;
     h+=`<section class="group">${groupHead(e,f,vb,tot)}<div class="colh o4"><span>Product</span><span>Geteld</span><span>Klant</span><span>Totaal</span></div>`;
     fi.forEach(i=>{const x=r[i.k],cls=x.done?'done':x.stale?'stale':(x.order===0?'zero':'');
@@ -387,9 +378,11 @@ function viewOrder(e,s,c,w,N){const d=w.order,day=e.days[d],dk=N.dk,kind=N.kind,
   h+=extraBlock(e,s,c,vb,tot,kind,false);
   h+=xoBlock(s,dk,locked);
   const ovr=its.some(i=>has(s.ord[dk][i.k])&&s.ord[dk][i.k]!==r[i.k].calc&&!r[i.k].done);
-  if(!locked)h+=`<div class="card"><button class="btn1" type="button" data-act="lock" data-k="${dk}">${naam} afsluiten</button>
-    <p class="tips">Wat er niet is, mag je leeg laten: na afsluiten telt leeg als 0. De bestelde aantallen liggen dan vast. Heropenen kan altijd.</p>
+  if(stale)h+=`<div class="alert">${stale} product${stale>1?'en':''} gewijzigd na het invullen: pas aan op de bestelsite (oranje).</div>`;
+  h+=locked?lockBanner(dk,'Dag'):`<div class="card"><button class="btn1" type="button" data-act="lock" data-k="${dk}">Dag afsluiten</button><p class="tips">Leeg telt als 0.</p>
     ${ovr?(confirmKey==='resetord'?`<div class="alert">Aangepaste aantallen (niet ingevuld) terug naar de berekening? <button class="btn2" type="button" data-act="resetord" data-k="${dk}">Ja</button><button class="btn2" type="button" data-act="cancel">Nee</button></div>`:`<div><button class="btn2" type="button" data-act="askresetord">Aanpassingen terug naar berekening</button></div>`):''}</div>`;
+  h+=`<div class="card"><div class="kv"><span>Totaal bestellen</span><span>${totSt} stuks</span><span>waarvan klant</span><span>${kl} stuks</span><span>Rayon</span><span>${rayP} pers</span><span>Ingevuld op bestelsite</span><span>${done}/${need}</span>${d===1&&cnt?`<span>Verwachte verkoop tot sluiting</span><span>${R} pers</span><span>Verwachte rest bij sluiting</span><span>${L} pers</span>`:''}</div>
+    ${mixBlock([['Plan',pb],['Volume nu',vb]])}${mixAlert(pb,vb)}</div>`;
   return h}
 function xoBlock(s,dk,locked){const xs=Object.entries(s.xo[dk]||{}).filter(([,x])=>x);
   let h=`<section class="group"><div class="ghead"><span class="gn">Andere klantbestellingen</span><span class="gv">zeldzame maten, enkel op bestelling<br>tellen niet mee in volume</span></div>`;
@@ -413,7 +406,7 @@ function viewRes(e,s,c){const its=items(e,s),locked=!!s.lock.res;
   const sb=soldBy(e,s,c),vb=volBy(e,s,c),sold=sum(sb),vol=sum(vb),op=sumP(e,s,s.over),bp=sumP(e,s,s.breuk),ds=dayStats(e,s,c),cy=cmpYear(e);
   const avond=startGeteld(s)&&Object.values(s.stock.pre).some(has)?items(e,s).reduce((a,i)=>a+Math.max(0,n(s.stock.pre[i.k])-n(s.stock.d0[i.k]))*i.s,0):null;
   const om=ui.resMode!=='breuk';
-  let h=lockBanner('res','Over / breuk')+`<div class="card"><div class="row2"><div><span class="lbl">Verkocht tijdens het feest</span><div class="big">${hasResult(s)?sold+' pers':'–'}</div></div>
+  let h=`<div class="card"><div class="row2"><div><span class="lbl">Verkocht tijdens het feest</span><div class="big">${hasResult(s)?sold+' pers':'–'}</div></div>
     <div style="text-align:right"><span class="lbl">${cy.y}</span><div><b>${cy.h.tot}</b> · over ${cy.h.br}</div></div></div>
     <div class="kv"><span>Volume (start + bestellingen)</span><span>${vol} pers</span>
       <span>Over op ${e.after}</span><span>${op} pers · ${pct(op,vol)}%</span>
@@ -430,7 +423,7 @@ function viewRes(e,s,c){const its=items(e,s),locked=!!s.lock.res;
         <div class="out"><b>${om?sup-o:Math.max(0,o-b)}</b><small>${om?(sup-o)*i.s+' pers':'stuks'}</small></div></div>`});
     h+='</section>'});
   h+=extraBlock(e,s,c,sb,sold,om?'over':'breuk',locked);
-  if(!locked)h+=`<div class="card"><button class="btn1" type="button" data-act="lock" data-k="res">Afsluiten</button><p class="tips">Sluit af als alle breuk geteld is. Daarna staat dit jaar vast in de historiek.</p></div>`;
+  h+=locked?lockBanner('res','Over / breuk'):`<div class="card"><button class="btn1" type="button" data-act="lock" data-k="res">Afsluiten</button><p class="tips">Sluit af als alle breuk geteld is. Daarna staat dit jaar vast in de historiek.</p></div>`;
   return h}
 
 const EASTER={2019:[3,21],2023:[3,9],2025:[3,20],2026:[3,5],2027:[2,28]};
@@ -471,7 +464,7 @@ function viewPlan(e,s,c){const its=items(e,s),pb=planBy(e,s),tot=sum(pb),cy=cmpY
 function draft(e){try{return localStorage.getItem('fb-draft-'+e.id)||''}catch(_){return''}}
 function viewHelp(e,s){const D=e.days,two=D.length>1,R=restPct(s);
   const B='telt voor de bestelling',C='enkel cijfers',flow=[[`Vóór ${D[0].o}`,'tab Plan',two?'Plan nakijken: het doel voor de rayon, zonder klantbestellingen.':'Plan nakijken (met of zonder choco).'],
-    [`${D[0].o} ±14u`,B,`Tellen en bestellen voor ${D[0].l}${two?'':' (voor zaterdag, zondag en maandag)'}. Klantbestellingen invullen, Totaal overnemen op de bestelsite, naam aantikken, afsluiten.`],
+    [`${D[0].o} ±14u`,B,`Tellen en bestellen voor ${D[0].l}${two?'':' (voor zaterdag, zondag en maandag)'}. Klantbestellingen invullen, Totaal overnemen op de bestelsite, naam aantikken, dag afsluiten. Wat je na het tellen nog verkoopt, is niet afgetrokken.`],
     [`${D[0].l} vóór opening`,two?B:C,'Start tellen: wat er nog staat, zonder de levering van vandaag, ook Carrefour.'],
     ...(two?[[`${D[1].o} ±14u`,B,`Tellen en bestellen voor ${D[1].l}. De app trekt af wat je tot ${D[0].close} nog verkoopt (${R}% van de dag).`],
     [`${D[1].l} vóór opening`,C,`Start tellen, zonder de levering. Toont de echte verkoop van ${D[0].l}.`]]:[]),
@@ -480,9 +473,9 @@ function viewHelp(e,s){const D=e.days,two=D.length>1,R=restPct(s);
     ['Doorlopend','notities','Wat op is en hoe laat, afprijzingen (−30% / −50%), wat opviel.']];
   const li=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
   return`<div class="card help"><span class="lbl">Werkwijze ${e.name.toLowerCase()} ${e.year}</span>
-    <p>Open de tab van vandaag en volg de stappen. Elke telling en bestelling staat maar op één plaats.</p>
+    <p>Open de tab van vandaag. Elke telling en bestelling staat maar op één plaats.</p>
     <ol class="flow">${flow.map(([w,t,x])=>`<li><b>${w}</b> <span class="tag">${t}</span><br>${x}</li>`).join('')}</ol>
-    <p class="tips">Afsluiten ongedaan maken: Heropenen en bevestigen. De bestelde aantallen blijven daarna staan.</p></div>
+    <p class="tips">Carrefour-gebak wordt niet van de bestelling afgetrokken: staat er veel, verlaag dan zelf het Totaal. Een zelf ingevuld Totaal blijft staan als je daarna telt.</p><p class="tips">Afsluiten ongedaan maken: Heropenen en bevestigen. De bestelde aantallen blijven daarna staan.</p></div>
   <div class="card help"><span class="lbl">Regels</span>${li(two?HELP.regels2:HELP.regels1)}</div>
   <div class="card help"><span class="lbl">Leveranciers en begrippen</span>${li([...HELP.lev,
     two?`Open: ${D[0].chip} tot ${D[0].close}, ${D[1].chip} tot ${D[1].close}. De dag erna dicht.`:'Open: zaterdag, zondag en maandag (halve dagen).'])}</div>
@@ -537,7 +530,7 @@ async function sluitAf(b){const id=E().id,k=b.dataset.k,stap=ui.step;b.disabled=
   await Promise.race([haal(),new Promise(r=>setTimeout(r,4000))]);
   const e=E(),s=st();if(e.id!==id||ui.step!==stap||s.lock[k]){render();return}
   if(k[0]==='d'){const r=calc(e,s)[+k[1]];items(e,s).forEach(i=>{if(!has(s.ord[k][i.k]))put(['ord',k,i.k],r[i.k].ray)})}
-  put(['lock',k],new Date().toISOString());put(['lockedOnce',k],true);render();scrollTo(0,0)}
+  put(['lock',k],new Date().toISOString());put(['lockedOnce',k],true);render();$('#main .lockban')?.scrollIntoView({block:'center'})}
 // cijfers worden al bewaard tijdens het typen; het scherm wordt bijgewerkt bij het verlaten van het veld
 function applyInput(t){const s=st(),dk=nu().dk;
   if(t.dataset.kind){setVal(t.dataset.kind,t.dataset.k,t.value);return true}
