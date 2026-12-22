@@ -103,7 +103,6 @@ span.nm{cursor:default}
 .item.done .ck{background:var(--good);border-color:var(--good);color:var(--card)}
 .item.stale .ck{border-color:var(--warn);background:var(--warn);color:var(--card)}
 .item.stale .nm>span:last-child>span{color:var(--warn)}
-.item.zero{opacity:.55}
 .step{display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .step button{width:40px;height:40px;border:0;background:transparent;color:var(--ink);font:600 20px var(--ui);cursor:pointer;padding:0}
 .step button:active{background:var(--soft)}
@@ -129,11 +128,9 @@ span.nm{cursor:default}
 .vk{font-size:10.5px;color:var(--muted);text-align:right}
 .addx{display:grid;grid-template-columns:1fr 70px auto;gap:6px;padding:10px 14px;border-top:1px solid var(--line)}
 .addx input{border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:16px var(--ui);padding:8px;min-width:0}
-.todo{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px}
-.todo li{display:inline-flex;align-items:center;gap:5px}
-.todo span{flex:none;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--muted)}
-.todo li.ok{color:var(--muted);text-decoration:line-through}
-.todo li.ok span{background:var(--good);border-color:var(--good);color:var(--card)}
+.wat{font-family:var(--display);font-size:21px;line-height:1.2}
+.doe{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.seg.deel button{white-space:normal;font-size:13px;line-height:1.25}
 .vb{display:flex}.vb i{flex:none;border-radius:0!important}.vb i.br{background:var(--warn)!important;opacity:.8}
 .vk.brk{color:var(--warn);font-size:12px;font-weight:700;text-align:left}
 .lk.warnc{color:var(--warn);opacity:1;font-weight:700}
@@ -170,7 +167,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 // Historiek, plancijfers en uitlegteksten staan NIET in dit bestand: de GitHub-repo is publiek.
 // Ze komen uit Supabase (tabel feestbestellingen, rij 'basis') en worden op de gsm bewaard.
 // Eigen versienummer, los van APP_VERSIE in index.html. Ophogen bij elke wijziging aan dit bestand.
-const FEEST_VERSIE='feest 2026-12-20.2';
+const FEEST_VERSIE='feest 2026-12-22.2';
 let HIST={},EVENTS=[],HELP={regels2:[],regels1:[],lev:[]};
 const EXTRA=[1,2,3,4,5,6,7,8].map(s=>({f:'Extra',s,k:'Extra-'+s,label:'Gebak '+s+'p',x:true}));
 const FLAV=['Slagroom','Moka','Vanille','Choco','Speciaal','Extra'];
@@ -179,19 +176,39 @@ const FCOL=f=>`var(--f-${f.toLowerCase()})`;
 const DEF_REST=30;
 
 // ================= STATE =================
-// stock.d0 = start dag 1 · stock.d1 = telling op bestelmoment dag 1 · rest = start dag 2 · over = start na het feest · breuk = echt weg
-const blank=()=>({plan:{},variant:'met',restPct:null,stock:{d0:{},d1:{}},rest:{},over:{},ord:{d0:{},d1:{}},klant:{d0:{},d1:{}},done:{d0:{},d1:{}},breuk:{},notes:{},lock:{},lockedOnce:{},startFixed:{},xo:{d0:{},d1:{}}});
+// stock.pre = telling ±14u de dag vóór dag 1 · stock.d0 = start dag 1 · stock.d1 = telling ±14u dag 1 · rest = start dag 2 · over = start na het feest · breuk = echt weg
+const blank=()=>({plan:{},variant:'met',restPct:null,stock:{pre:{},d0:{},d1:{}},rest:{},over:{},ord:{d0:{},d1:{}},klant:{d0:{},d1:{}},done:{d0:{},d1:{}},breuk:{},notes:{},lock:{},lockedOnce:{},startFixed:{},chk:{d0:{},d1:{}},xo:{d0:{},d1:{}}});
 function norm(d){const b=blank();if(!d)return b;for(const k in b){if(d[k]==null)continue;
   if(typeof b[k]==='object'&&b[k]!==null){b[k]=JSON.parse(JSON.stringify(d[k]));for(const s in blank()[k])if(!b[k][s])b[k][s]={}}
   else b[k]=d[k]}return b}
-let S={},ui={ev:0,step:'d0',mode1:'teller',resMode:'over',cmp:{}};
+let S={},ui={ev:0,step:'w0',part:null,dag:null,resMode:'over',cmp:{}};
 function start(b){HIST=b.hist;EVENTS=b.events;HELP=b.help;
   EVENTS.forEach(e=>{e.items.forEach(i=>{i.k=(i.n||i.f).replace(/\W+/g,'_')+'-'+i.s;i.label=i.lab||(i.n||i.f)+' '+i.s+'p'});S[e.id]=S[e.id]||blank()});
   try{const l=JSON.parse(localStorage.getItem('fb2-state')||'null');if(l)EVENTS.forEach(e=>{if(l[e.id])S[e.id]=norm(l[e.id])});
    const u=JSON.parse(localStorage.getItem('fb3-ui')||'null');if(u)ui=Object.assign(ui,u)}catch(_){}
   if(!EVENTS[ui.ev])ui.ev=0;
+  kiesVandaag();
   render()}
 let confirmKey=null;
+
+// ================= DAGEN =================
+// Eén tab per dag dat je in de winkel staat. start = levering waarvan je 's morgens de start telt,
+// order = levering die je om ±14u bestelt. De opslag blijft per levering (d0, d1).
+function werkdagen(e){const D=e.days;return[{k:'w0',t:D[0].o,start:null,order:0},...D.map((d,i)=>({k:'w'+(i+1),t:d.l,start:i,order:i+1<D.length?i+1:null}))]}
+const MND={jan:0,feb:1,mrt:2,apr:3,mei:4,jun:5,jul:6,aug:7,sep:8,okt:9,nov:10,dec:11};
+function datum(e,t){const p=x=>/(\d+) ([a-z]{3})/.exec(x),m=p(t),md=MND[m[2]],m0=MND[p(e.days[0].l)[2]];return new Date(e.year+(md<m0-6?1:0),md,+m[1])}
+const vandaag=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
+const isVandaag=(e,t)=>+datum(e,t)===+vandaag();
+function stapVoor(e){const w=werkdagen(e).find(x=>datum(e,x.t)>=vandaag());return w?w.k:'res'}
+// één keer per dag naar de tab van vandaag springen (of de eerstvolgende werkdag)
+function kiesVandaag(){const d=vandaag().toDateString();if(!EVENTS.length||ui.dag===d)return false;
+  const i=EVENTS.findIndex(e=>datum(e,e.after)>=vandaag());ui.ev=i<0?EVENTS.length-1:i;ui.step=stapVoor(EVENTS[ui.ev]);ui.part=null;ui.dag=d;return true}
+const startKlaar=(s,j)=>!!s.chk['d'+j].start;
+// waar sta je nu: welke dag, welk deel (start of order), welke levering
+function nu(){const w=werkdagen(E()).find(x=>x.k===ui.step);if(!w)return{};
+  const part=w.start==null?'order':w.order==null?'start':ui.part||(startKlaar(st(),w.start)?'order':'start');
+  return{w,part,dk:w.order==null?null:'d'+w.order,kind:part==='start'?(w.start===0?'start0':'rest'):(w.order===0?'pre':'tel1')}}
+const mapVan=(s,kind)=>({pre:s.stock.pre,start0:s.stock.d0,tel1:s.stock.d1,rest:s.rest,over:s.over,breuk:s.breuk})[kind];
 
 // ---- opslag: kleine patches, één schrijfactie tegelijk per feest ----
 // Elke wijziging gaat eerst in een wachtrij (OUT) op de gsm en blijft daar tot de server ze bevestigt.
@@ -236,8 +253,11 @@ function planOf(e,s,i){const v=s.plan[i.k];if(has(v))return +v;return e.variants
 function tgt(e,s,i,d){const p=planOf(e,s,i);if(e.days.length===1)return p;const r=i.plan&&i.d1!=null?i.d1/i.plan:.6;const a=Math.round(p*r);return d===0?a:p-a}
 // Leeg = 0 zodra de dag afgesloten is en er iets geteld werd. Bewust NIET als 0 wegschrijven:
 // dat zou een cijfer kunnen wissen dat de andere telefoon net ingaf. Heropenen = weer leeg.
-const telKlaar=(s,dk)=>!!s.lock[dk]&&Object.values(s.stock[dk]).some(has);
-const restGeteld=s=>Object.values(s.rest).some(has);
+const telKlaar=(s,dk)=>!!s.lock[dk]&&Object.values(s.stock[dk==='d0'?'pre':dk]).some(has);
+const restGeteld=s=>startKlaar(s,1)||Object.values(s.rest).some(has);
+const startGeteld=s=>startKlaar(s,0)||Object.values(s.stock.d0).some(has);
+// start dag 1: de ochtendtelling, en zolang die er niet is de telling van de dag ervoor
+const startOf=(s,k)=>startGeteld(s)?n(s.stock.d0[k]):n(s.stock.pre[k]);
 const tel1=(s,k)=>has(s.stock.d1[k])?s.stock.d1[k]:telKlaar(s,'d1')?0:null;
 const restPct=s=>has(s.restPct)?+s.restPct:(E().rest||DEF_REST);
 function compensate(its,res,ex){Object.keys(ex).forEach(f=>{let x=ex[f];
@@ -246,16 +266,16 @@ function compensate(its,res,ex){Object.keys(ex).forEach(f=>{let x=ex[f];
 function finalize(s,dk,its,res){its.forEach(i=>{const r=res[i.k],o=s.ord[dk][i.k];r.calc=r.base;r.ray=has(o)?+o:r.base;r.ovr=has(o)&&+o!==r.base;
   r.klant=n(s.klant[dk][i.k]);r.order=r.ray+r.klant;const dn=s.done[dk][i.k];r.done=has(dn)&&+dn===r.order;r.stale=has(dn)&&+dn!==r.order})}
 function calc(e,s){const its=items(e,s),d0={},ex0={};
-  its.forEach(i=>{const t=tgt(e,s,i,0),h=n(s.stock.d0[i.k]);d0[i.k]={t,have:h,base:Math.max(0,t-h),note:''};if(h>t)add(ex0,i.f,(h-t)*i.s)});
+  its.forEach(i=>{const t=tgt(e,s,i,0),h=n(s.stock.pre[i.k]);d0[i.k]={t,have:h,base:Math.max(0,t-h),note:''};if(h>t)add(ex0,i.f,(h-t)*i.s)});
   compensate(its,d0,ex0);finalize(s,'d0',its,d0);
   if(e.days.length<2)return[d0,null];
   const d1={},ex1={},f=restPct(s)/100;
   its.forEach(i=>{const t=tgt(e,s,i,1),cv=tel1(s,i.k);let have=0,info=null;
-    if(has(cv)){const C=+cv,start=n(s.stock.d0[i.k])+d0[i.k].ray,sold=Math.max(0,start-C),R=Math.min(C,Math.round(sold*f/(1-f)));have=C-R;info={C,sold,R}}
+    if(has(cv)){const C=+cv,start=startOf(s,i.k)+d0[i.k].ray,sold=Math.max(0,start-C),R=Math.min(C,Math.round(sold*f/(1-f)));have=C-R;info={C,sold,R}}
     d1[i.k]={t,have,base:Math.max(0,t-have),note:'',info};if(have>t)add(ex1,i.f,(have-t)*i.s)});
   compensate(its,d1,ex1);finalize(s,'d1',its,d1);return[d0,d1]}
-const xSup=(s,i)=>Math.max(n(s.stock.d0[i.k]),n(s.stock.d1[i.k]),n(s.rest[i.k]));
-function supplyOf(s,c,i){return i.x?xSup(s,i):n(s.stock.d0[i.k])+c[0][i.k].ray+(c[1]?c[1][i.k].ray:0)}
+const xSup=(s,i)=>Math.max(startOf(s,i.k),n(s.stock.d1[i.k]),n(s.rest[i.k]));
+function supplyOf(s,c,i){return i.x?xSup(s,i):startOf(s,i.k)+c[0][i.k].ray+(c[1]?c[1][i.k].ray:0)}
 function planBy(e,s){const by={};items(e,s).forEach(i=>add(by,i.f,planOf(e,s,i)*i.s));return by}
 function volBy(e,s,c){const by={};all(e,s).forEach(i=>{const v=supplyOf(s,c,i)*i.s;if(v||!i.x)add(by,i.f,v)});return by}
 function soldBy(e,s,c){const by={};all(e,s).forEach(i=>{const v=(supplyOf(s,c,i)-n(s.over[i.k]))*i.s;if(v||!i.x)add(by,i.f,v)});return by}
@@ -271,22 +291,25 @@ function cmpYear(e){const ys=histYears(e);let i=ui.cmp[e.id];if(i==null||i<0||i>
 function dlt(a,b){if(!b)return'';const d=Math.round((a-b)/b*100);return`<span class="delta ${d>=0?'up':'down'}">${d>=0?'+':'−'}${Math.abs(d)}%</span>`}
 // echte verkoop dag 1 en aandeel na bestelmoment, uit de start van dag 2
 function dayStats(e,s,c){if(!c[1]||!restGeteld(s))return null;let s1=0,after=0,base=0,cnt=0;
-  items(e,s).forEach(i=>{const r=n(s.rest[i.k]);cnt++;const sold1=Math.max(0,n(s.stock.d0[i.k])+c[0][i.k].ray-+r);s1+=sold1*i.s;
+  items(e,s).forEach(i=>{const r=n(s.rest[i.k]);cnt++;const sold1=Math.max(0,startOf(s,i.k)+c[0][i.k].ray-+r);s1+=sold1*i.s;
     const C=tel1(s,i.k);if(has(C)){after+=Math.max(0,+C-+r)*i.s;base+=sold1*i.s}});
   return cnt?{s1,cnt,after:base?pct(after,base):null}:null}
 
 // ================= WEERGAVE =================
 const $=q=>document.querySelector(q);
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function steps(e){return[...e.days.map((d,i)=>({k:'d'+i,l:d.chip})),{k:'res',l:'Over / breuk'},{k:'hist',l:'Historiek'},{k:'plan',l:'Plan'},{k:'help',l:'Uitleg'}]}
+function steps(e){return[...werkdagen(e).map(w=>({k:w.k,l:w.t+(isVandaag(e,w.t)?' · vandaag':''),w})),{k:'res',l:'Over / breuk'},{k:'hist',l:'Historiek'},{k:'plan',l:'Plan'},{k:'help',l:'Uitleg'}]}
+function merk(s,x){const w=x.w,ok='<span class="lk">✓</span>';if(!w)return s.lock[x.k]?ok:'';
+  if((w.start==null||startKlaar(s,w.start))&&(w.order==null||s.lock['d'+w.order]))return ok;
+  return w.order!=null&&!s.lock['d'+w.order]&&Object.values(s.done['d'+w.order]).some(has)?'<span class="lk warnc">!</span>':''}
 function render(){if(!EVENTS.length)return;const e=E(),s=st(),c=calc(e,s);
-  if(!steps(e).some(x=>x.k===ui.step))ui.step='d0';
+  if(!steps(e).some(x=>x.k===ui.step))ui.step=stapVoor(e);
   $('#ttl').textContent=`${e.name} ${e.year}`;
   $('#evTabs').innerHTML=EVENTS.map((x,i)=>`<button type="button" aria-pressed="${i===ui.ev}" data-ev="${i}">${x.name}</button>`).join('');
-  $('#stepTabs').innerHTML=steps(e).map(x=>`<button type="button" aria-pressed="${x.k===ui.step}" data-step="${x.k}">${x.l}${s.lock[x.k]?'<span class="lk">✓</span>':(x.k[0]==='d'&&Object.values(s.done[x.k]||{}).some(has))?'<span class="lk warnc">!</span>':''}</button>`).join('');
+  $('#stepTabs').innerHTML=steps(e).map(x=>`<button type="button" aria-pressed="${x.k===ui.step}" data-step="${x.k}">${x.l}${merk(s,x)}</button>`).join('');
   renderVbar(e,s,c);
   const m=$('#main');
-  m.innerHTML=ui.step[0]==='d'?viewDay(e,s,c,+ui.step[1]):ui.step==='res'?viewRes(e,s,c):ui.step==='hist'?viewHist(e,s,c):ui.step==='help'?viewHelp(e,s):viewPlan(e,s,c);
+  m.innerHTML=ui.step[0]==='w'?viewDay(e,s,c):ui.step==='res'?viewRes(e,s,c):ui.step==='hist'?viewHist(e,s,c):ui.step==='help'?viewHelp(e,s):viewPlan(e,s,c);
   if(ui.step!=='hist'&&ui.step!=='help')m.insertAdjacentHTML('beforeend',viewNotes(e,s));
   try{localStorage.setItem('fb3-ui',JSON.stringify(ui))}catch(_){}}
 function renderVbar(e,s,c){const mt=metric(e,s,c),tot=sum(mt.by),cy=cmpYear(e),sv=mt.l==='verkocht',ref=sv?cy.h.tot:cy.h.tot+cy.h.br,ov=sv?sumP(e,s,s.over):0,mx=Math.max(tot+ov,cy.h.tot+cy.h.br,1);
@@ -311,46 +334,61 @@ function mixAlert(plan,now){const tp=ORDF.reduce((a,f)=>a+(plan[f]||0),0),tn=ORD
   const off=ORDF.filter(f=>plan[f]||now[f]).map(f=>[f,pct(now[f]||0,tn)-pct(plan[f]||0,tp)]).filter(([,d])=>Math.abs(d)>=5);
   return off.length?`<div class="alert">Verdeling wijkt af van het plan: ${off.map(([f,d])=>`${fname(E(),f)} ${d>0?'+':''}${d} pt`).join(', ')}.</div>`:`<div class="alert ok">Smaakverdeling zit goed t.o.v. het plan.</div>`}
 
-function viewDay(e,s,c,d){const day=e.days[d],dk='d'+d,r=c[d],locked=!!s.lock[dk],its=items(e,s);
-  const vb=volBy(e,s,c),pb=planBy(e,s),tot=sum(vb);
+function viewDay(e,s,c){const N=nu(),w=N.w;
+  const deel=w.start!=null&&w.order!=null?`<div class="seg deel" role="group" aria-label="Deel van de dag"><button type="button" data-part="start" aria-pressed="${N.part==='start'}">1. Ochtend: start tellen${startKlaar(s,w.start)?' ✓':''}</button><button type="button" data-part="order" aria-pressed="${N.part==='order'}">2. ±14u: bestelling voor ${e.days[w.order].l}${s.lock['d'+w.order]?' ✓':''}</button></div>`:'';
+  return deel+(N.part==='start'?viewStart(e,s,c,w):viewOrder(e,s,c,w,N))}
+// 's morgens: wat staat er nog, zonder de levering van vandaag
+function viewStart(e,s,c,w){const j=w.start,day=e.days[j],kind=j===0?'start0':'rest',map=mapVan(s,kind),r=c[j],its=items(e,s),klaar=startKlaar(s,j),vb=volBy(e,s,c),tot=sum(vb);
+  const geteld=j===0?startGeteld(s):restGeteld(s),gis=k=>j===0?s.stock.pre[k]:tel1(s,k),ds=j===1?dayStats(e,s,c):null;
+  const knop=klaar?`<div class="lockban"><span>✓ Start ${day.l} is geteld. Verbeteren kan nog.</span><button class="btn2" type="button" data-act="startopen" data-k="${j}">Toch niet klaar</button></div>`:'';
+  let h=knop+`<div class="card"><p class="wat">Start tellen · ${day.l}</p>
+    <p><b>Vóór opening.</b> Tel wat er nog staat, ook Carrefour onderaan. <b>De levering van vandaag niet meetellen</b>, die telt de app er zelf bij.</p>
+    <p class="tips">${w.order!=null?`Telt mee voor de bestelling van straks (voor ${e.days[w.order].l}).`:'Enkel om te weten wat er verkocht is. Verandert geen bestelling.'}</p>
+    ${ds?`<div class="kv"><span>Verkocht op ${e.days[0].l}</span><span>${ds.s1} pers</span></div>`:''}</div>`;
+  ORDF.forEach(f=>{const fi=its.filter(i=>i.f===f);if(!fi.length)return;
+    h+=`<section class="group">${groupHead(e,f,vb,tot)}<div class="colh"><span>Product</span><span>Start</span><span>Samen</span></div>`;
+    fi.forEach(i=>{const x=r[i.k],g=gis(i.k);
+      h+=`<div class="item"><span class="nm"><span><span>${esc(i.label)}</span><small>+ levering ${x.ray}${has(g)?` · gisteren 14u: ${g}`:''}</small></span></span>${stepper(kind,i.k,map[i.k],false,geteld?0:'–')}
+        <div class="out"><b>${n(map[i.k])+x.ray}</b><small>stuks</small></div></div>`});
+    h+='</section>'});
+  h+=extraBlock(e,s,c,vb,tot,kind,false);
+  if(!klaar)h+=`<div class="card"><button class="btn1" type="button" data-act="startklaar" data-k="${j}">Start geteld${w.order!=null?': verder naar de bestelling':''}</button><p class="tips">Wat er niet is, mag je leeg laten: leeg telt als 0.</p></div>`;
+  return h}
+// ±14u: tellen en bestellen voor de volgende dag
+function viewOrder(e,s,c,w,N){const d=w.order,day=e.days[d],dk=N.dk,kind=N.kind,r=c[d],locked=!!s.lock[dk],its=items(e,s),map=mapVan(s,kind);
+  const vb=volBy(e,s,c),pb=planBy(e,s),tot=sum(vb),naam=`Bestelling voor ${isVandaag(e,w.t)?`morgen (${day.l})`:day.l}`;
   const XO=Object.values(s.xo[dk]||{}).filter(x=>x&&n(x.q)>0),xOk=x=>has(x.done)&&+x.done===+x.q,xSt=XO.reduce((a,x)=>a+n(x.q),0);
-  const needI=its.filter(i=>r[i.k].order>0||r[i.k].stale),need={length:needI.length+XO.length},done=needI.filter(i=>r[i.k].done).length+XO.filter(xOk).length,stale=its.filter(i=>r[i.k].stale).length+XO.filter(x=>has(x.done)&&!xOk(x)).length;
+  const needI=its.filter(i=>r[i.k].order>0||r[i.k].stale),need=needI.length+XO.length,done=needI.filter(i=>r[i.k].done).length+XO.filter(xOk).length,stale=its.filter(i=>r[i.k].stale).length+XO.filter(x=>has(x.done)&&!xOk(x)).length;
   const totSt=its.reduce((a,i)=>a+r[i.k].order,0)+xSt,kl=its.reduce((a,i)=>a+r[i.k].klant,0)+xSt,rayP=its.reduce((a,i)=>a+r[i.k].ray*i.s,0);
-  const startMode=d===1&&ui.mode1==='start';
-  let intro;
-  const any=o=>Object.values(o||{}).some(has),allOk=need.length>0&&done===need.length&&!stale;
-  const todo=a=>`<ol class="todo">${a.map(([t,ok],i)=>`<li class="${ok?'ok':''}"><span>${ok?'✓':i+1}</span>${t}</li>`).join('')}</ol>`;
-  if(d===0)intro=`<p><b>Levering ${day.l}</b> · bestellen ${day.o} ±14u.</p>
-    ${todo([['Rayon tellen (ook Carrefour, onderaan)',any(s.stock.d0)],['Klant invullen',0],['Totaal op bestelsite, naam aantikken',allOk],['Afsluiten',locked],[`${day.chip} vóór opening: start verbeteren`,!!s.startFixed.d0]])}`;
-  else{const f=restPct(s),R=its.reduce((a,i)=>a+(r[i.k].info?r[i.k].info.R*i.s:0),0),L=its.reduce((a,i)=>a+r[i.k].have*i.s,0),cnt=its.filter(i=>r[i.k].info).length;
-    intro=`<p><b>Levering ${day.l}</b> · bestellen ${day.o} ±14u (open tot ${e.days[0].close}).</p>
-    ${todo([['Rayon tellen',any(s.stock.d1)],['Klant invullen',0],['Totaal op bestelsite, naam aantikken',allOk],['Afsluiten',locked],[`${day.chip} vóór opening: Start tellen`,any(s.rest)]])}
-    ${startMode?`<p class="tips">Verandert de bestelling niet, toont de echte verkoop van ${e.days[0].chip}.</p>`:''}
-    ${!startMode&&cnt?`<div class="kv"><span>Geteld</span><span>${cnt}/${its.length}</span><span>Verwachte verkoop tot sluiting</span><span>${R} pers</span><span>Verwachte rest bij sluiting</span><span>${L} pers</span></div>`:''}`}
-  const nudge=locked?'':need.length&&done===need.length&&!stale?`<div class="card"><p><b>Alles staat op de bestelsite.</b> Sluit de bestelling nu af, dan liggen de aantallen vast.</p><button class="btn1" type="button" data-act="lock" data-k="${dk}">Bestelling ${day.chip} afsluiten</button></div>`:done>0?`<div class="alert">Bestelling ${day.chip} is nog niet afgesloten. Sluit af zodra alles op de bestelsite staat.</div>`:'';
-  let h=nudge+lockBanner(dk,'Bestelling '+day.chip)+`<div class="card">${intro}
-    <div class="kv"><span>Totaal bestellen</span><span>${totSt} stuks</span><span>waarvan klant</span><span>${kl} stuks</span><span>Rayon</span><span>${rayP} pers</span><span>Ingevuld op bestelsite</span><span>${done}/${need.length}</span></div>
+  const R=its.reduce((a,i)=>a+(r[i.k].info?r[i.k].info.R*i.s:0),0),L=its.reduce((a,i)=>a+r[i.k].have*i.s,0),cnt=its.filter(i=>r[i.k].info).length;
+  const volg=werkdagen(e)[d+1];
+  let h='';
+  if(!locked&&w.start!=null&&!startKlaar(s,w.start))h+=`<div class="alert"><b>Start van ${w.t} is nog niet klaar.</b> Zonder die telling kan de bestelling te laag uitkomen. <button class="btn2" type="button" data-part="start">Naar start tellen</button></div>`;
+  h+=!locked&&need&&done===need&&!stale?`<div class="card"><p><b>Alles staat op de bestelsite.</b> Sluit de bestelling nu af, dan liggen de aantallen vast.</p><button class="btn1" type="button" data-act="lock" data-k="${dk}">${naam} afsluiten</button></div>`:!locked&&done>0?`<div class="alert">Nog niet afgesloten. Sluit af zodra alles op de bestelsite staat.</div>`:'';
+  h+=lockBanner(dk,'Bestelling voor '+day.l);
+  if(locked)h+=`<div class="alert ok"><b>Klaar.</b> Volgende: ${volg.t} vóór opening de start tellen. <button class="btn2" type="button" data-step="${volg.k}">Tab ${volg.t}</button></div>`;
+  h+=`<div class="card"><p class="wat">${naam}</p>
+    ${locked?'':`<ol class="doe"><li>Tel wat er nu staat (${w.t} ±14u), ook Carrefour onderaan.</li><li>Vul de klantbestellingen in.</li><li>Neem Totaal over op de bestelsite en tik de naam aan.</li><li>Sluit onderaan af.</li></ol>
+    <p class="tips">${d===0?'De telling bepaalt het Totaal. Wat je vandaag na het tellen nog verkoopt, is niet afgetrokken.':`De telling bepaalt het Totaal. De app trekt zelf af wat je tot ${e.days[0].close} nog verkoopt.`} Carrefour wordt niet van de bestelling afgetrokken: staat er veel, verlaag dan zelf het Totaal.</p>`}
+    <div class="kv"><span>Totaal bestellen</span><span>${totSt} stuks</span><span>waarvan klant</span><span>${kl} stuks</span><span>Rayon</span><span>${rayP} pers</span><span>Ingevuld op bestelsite</span><span>${done}/${need}</span>${d===1&&cnt?`<span>Verwachte verkoop tot sluiting</span><span>${R} pers</span><span>Verwachte rest bij sluiting</span><span>${L} pers</span>`:''}</div>
     ${stale?`<div class="alert">${stale} product${stale>1?'en':''} gewijzigd na het invullen: pas aan op de bestelsite (oranje).</div>`:''}
     ${mixBlock([['Plan',pb],['Volume nu',vb]])}${mixAlert(pb,vb)}</div>`;
-  if(d===1)h+=`<div class="seg" role="group" aria-label="Telling"><button type="button" data-m1="teller" aria-pressed="${!startMode}">Telling ±14u ${e.days[0].chip}</button><button type="button" data-m1="start" aria-pressed="${startMode}">Start ${day.chip}</button></div>`;
-  const cnt=d===0?'Start':startMode?'Start':'Geteld';
   ORDF.forEach(f=>{const fi=its.filter(i=>i.f===f);if(!fi.length)return;
-    h+=`<section class="group">${groupHead(e,f,vb,tot)}<div class="colh o4"><span>Product</span><span>${cnt}</span><span>Klant</span><span>Totaal</span></div>`;
-    fi.forEach(i=>{const x=r[i.k];const cls=x.done?'done':x.stale?'stale':(x.order===0?'zero':'');
-      let sub=d===0?`doel ${x.t}`:startMode?`geteld 14u: ${tel1(s,i.k)??'–'}`:(x.info?`doel ${x.t} · rest verwacht ${x.have}`:`doel ${x.t} · nog niet geteld`);
+    h+=`<section class="group">${groupHead(e,f,vb,tot)}<div class="colh o4"><span>Product</span><span>Geteld</span><span>Klant</span><span>Totaal</span></div>`;
+    fi.forEach(i=>{const x=r[i.k],cls=x.done?'done':x.stale?'stale':(x.order===0?'zero':'');
+      let sub=`doel ${x.t}`+(d===0?'':x.info?` · rest verwacht ${x.have}`:' · nog niet geteld');
       if(x.note)sub+=` · <span class="note">${x.note}</span>`;if(x.ovr)sub+=` · berekend ${x.calc}`;
       if(x.stale)sub+=` · <span class="note">ingevuld ${s.done[dk][i.k]}</span>`;
-      const kind=d===0?'stock':startMode?'rest':'stock',sv=kind==='rest'?s.rest[i.k]:s.stock[dk][i.k];
       h+=`<div class="item o4 ${cls}"><button class="nm" type="button" data-tick="${i.k}" ${locked?'disabled':''}><span class="ck">${x.stale?'!':'✓'}</span><span><span>${esc(i.label)}</span><small>${sub}</small></span></button>
-        ${stepper(kind,i.k,sv,locked&&d===1&&kind!=='rest',d===1&&!(startMode?restGeteld(s):telKlaar(s,'d1'))?'–':0)}
+        ${stepper(kind,i.k,map[i.k],locked,telKlaar(s,dk)?0:'–')}
         <input class="kl" id="kl-${dk}-${i.k}" inputmode="numeric" data-klant="${i.k}" value="${x.klant||''}" placeholder="0" aria-label="Klant ${esc(i.label)}" ${locked?'disabled':''}>
         <div class="out"><input id="o-${dk}-${i.k}" inputmode="numeric" data-ord="${i.k}" class="${x.ovr?'ovr':''} ${x.order===0?'zero':''}" value="${x.order}" aria-label="Totaal bestellen ${esc(i.label)}" ${locked?'disabled':''}><small>${x.klant?`rayon ${x.ray}`:x.ovr?'aangepast':'stuks'}</small></div></div>`});
     h+='</section>'});
-  h+=extraBlock(e,s,c,vb,tot,startMode?'rest':'stock',false);
+  h+=extraBlock(e,s,c,vb,tot,kind,false);
   h+=xoBlock(s,dk,locked);
   const ovr=its.some(i=>has(s.ord[dk][i.k])&&s.ord[dk][i.k]!==r[i.k].calc&&!r[i.k].done);
-  if(!locked)h+=`<div class="card"><button class="btn1" type="button" data-act="lock" data-k="${dk}">Bestelling ${day.chip} afsluiten</button>
-    <p class="tips">Wat er niet is, mag je leeg laten: na afsluiten telt leeg als 0. De bestelde aantallen liggen dan vast. ${d===1?'De start van '+day.chip:'De start van '+day.chip+' (vóór opening)'} kan je daarna nog tellen. Heropenen kan altijd.</p>
+  if(!locked)h+=`<div class="card"><button class="btn1" type="button" data-act="lock" data-k="${dk}">${naam} afsluiten</button>
+    <p class="tips">Wat er niet is, mag je leeg laten: na afsluiten telt leeg als 0. De bestelde aantallen liggen dan vast. Heropenen kan altijd.</p>
     ${ovr?(confirmKey==='resetord'?`<div class="alert">Aangepaste aantallen (niet ingevuld) terug naar de berekening? <button class="btn2" type="button" data-act="resetord" data-k="${dk}">Ja</button><button class="btn2" type="button" data-act="cancel">Nee</button></div>`:`<div><button class="btn2" type="button" data-act="askresetord">Aanpassingen terug naar berekening</button></div>`):''}</div>`;
   return h}
 function xoBlock(s,dk,locked){const xs=Object.entries(s.xo[dk]||{}).filter(([,x])=>x);
@@ -362,9 +400,9 @@ function xoBlock(s,dk,locked){const xs=Object.entries(s.xo[dk]||{}).filter(([,x]
   if(!locked)h+=`<div class="addx"><input id="xon" placeholder="Bv. gâteau slagroom 12p" aria-label="Product"><input id="xoqn" inputmode="numeric" placeholder="aantal" aria-label="Aantal"><button class="btn2" type="button" data-act="addxo">Toevoegen</button></div>`;
   else if(!xs.length)return'';
   return h+'</section>'}
-function extraBlock(e,s,c,by,tot,kind,locked){const cnt=kind==='stock'||kind==='rest',map=kind==='stock'?s.stock[ui.step]:kind==='rest'?s.rest:kind==='over'?s.over:s.breuk;
+function extraBlock(e,s,c,by,tot,kind,locked){const cnt=kind!=='over'&&kind!=='breuk',map=mapVan(s,kind);
   const rows=cnt?EXTRA:EXTRA.filter(i=>xSup(s,i));if(!rows.length)return'';
-  const lab=kind==='stock'?(ui.step==='d1'?'Geteld':'Start'):kind==='rest'?'Start':kind==='over'?'Over':'Breuk';
+  const lab=kind==='pre'||kind==='tel1'?'Geteld':cnt?'Start':kind==='over'?'Over':'Breuk';
   let h=`<section class="group">${groupHead(e,'Extra',by,tot)}<div class="colh"><span>Carrefour</span><span>${lab}</span><span>${cnt?'Pers':kind==='over'?'Verk.':'Weg'}</span></div>`;
   rows.forEach(i=>{const q=xSup(s,i),o=n(s.over[i.k]),v=n(map[i.k]);
     h+=`<div class="item"><span class="nm"><span><span>${i.label}</span><small>${cnt?(q&&v!==q?`eerder ${q}`:''):kind==='over'?`aanwezig ${q}`:`over ${o}`}</small></span></span>${stepper(kind,i.k,map[i.k],locked)}
@@ -373,6 +411,7 @@ function extraBlock(e,s,c,by,tot,kind,locked){const cnt=kind==='stock'||kind==='
 
 function viewRes(e,s,c){const its=items(e,s),locked=!!s.lock.res;
   const sb=soldBy(e,s,c),vb=volBy(e,s,c),sold=sum(sb),vol=sum(vb),op=sumP(e,s,s.over),bp=sumP(e,s,s.breuk),ds=dayStats(e,s,c),cy=cmpYear(e);
+  const avond=startGeteld(s)&&Object.values(s.stock.pre).some(has)?items(e,s).reduce((a,i)=>a+Math.max(0,n(s.stock.pre[i.k])-n(s.stock.d0[i.k]))*i.s,0):null;
   const om=ui.resMode!=='breuk';
   let h=lockBanner('res','Over / breuk')+`<div class="card"><div class="row2"><div><span class="lbl">Verkocht tijdens het feest</span><div class="big">${hasResult(s)?sold+' pers':'–'}</div></div>
     <div style="text-align:right"><span class="lbl">${cy.y}</span><div><b>${cy.h.tot}</b> · over ${cy.h.br}</div></div></div>
@@ -380,7 +419,7 @@ function viewRes(e,s,c){const its=items(e,s),locked=!!s.lock.res;
       <span>Over op ${e.after}</span><span>${op} pers · ${pct(op,vol)}%</span>
       <span>Daarna nog verkocht (afgeprijsd)</span><span>${Math.max(0,op-bp)} pers</span>
       <span>Breuk (weg)</span><span>${bp} pers · ${pct(bp,vol)}%</span>
-      ${ds?`<span>Verkocht ${e.days[0].chip} / ${e.days[1].chip}</span><span>${pct(ds.s1,sold)}/${100-pct(ds.s1,sold)}</span>${ds.after!=null?`<span>Verkoop na 14u op ${e.days[0].chip}</span><span>${ds.after}% (ingesteld ${restPct(s)}%)</span>`:''}`:''}</div>
+      ${ds?`<span>Verkocht ${e.days[0].chip} / ${e.days[1].chip}</span><span>${pct(ds.s1,sold)}/${100-pct(ds.s1,sold)}</span>${ds.after!=null?`<span>Verkoop na 14u op ${e.days[0].chip}</span><span>${ds.after}% (ingesteld ${restPct(s)}%)</span>`:''}`:''}${avond!=null?`<span>Verkocht na 14u op ${e.days[0].o}</span><span>${avond} pers</span>`:''}</div>
     <p class="tips">Tel op ${e.after} vóór opening wat er over is. Wat daarna weggegooid wordt, vul je in bij Breuk. Klantbestellingen tellen niet mee.</p>
     ${hasResult(s)?mixBlock([[`${cy.y}`,cy.h.by],['Dit jaar',sb]]):''}</div>
     <div class="seg" role="group" aria-label="Invoer"><button type="button" data-rmode="over" aria-pressed="${om}">Over ${e.after}</button><button type="button" data-rmode="breuk" aria-pressed="${!om}">Breuk (weg)</button></div>`;
@@ -431,22 +470,17 @@ function viewPlan(e,s,c){const its=items(e,s),pb=planBy(e,s),tot=sum(pb),cy=cmpY
 
 function draft(e){try{return localStorage.getItem('fb-draft-'+e.id)||''}catch(_){return''}}
 function viewHelp(e,s){const D=e.days,two=D.length>1,R=restPct(s);
-  const flow=two?[[`Vóór ${D[0].o}`,'Plan','Plan nakijken: het doel voor de rayon, zonder klantbestellingen.'],
-    [`${D[0].o} ±14u`,D[0].chip,'Tel wat er staat (verwachte start) en vul klantbestellingen in. Neem Totaal over op de bestelsite, tik elk product af, sluit af.'],
-    [`${D[0].l} vóór opening`,D[0].chip,'Echte start tellen en verbeteren, ook het Carrefour-gebak. De bestelling blijft vast staan.'],
-    [`${D[1].o} ±14u`,`${D[1].chip} · Telling ±14u`,`Rayon tellen. De app trekt af wat je tot ${D[0].close} nog verkoopt (${R}% van de dag). Klantbestellingen, Totaal overnemen, afvinken, afsluiten.`],
-    [`${D[1].l} vóór opening`,`${D[1].chip} · Start`,`Alles tellen. Verandert de bestelling niet, maar toont de echte verkoop van ${D[0].chip}.`],
-    [`${e.after} vóór opening`,'Over / breuk · Over','Overschot tellen.'],
-    ['Bij weggooien','Over / breuk · Breuk','Breuk invullen. Als alles geteld is: afsluiten.'],
-    ['Doorlopend','Notities','Wat op is en hoe laat, afprijzingen (−30% / −50%), wat opviel.']]
-   :[[`Vóór ${D[0].o}`,'Plan','Plan nakijken (met of zonder choco).'],
-    [`${D[0].o} ±14u`,D[0].chip,'Tellen, klantbestellingen, Totaal overnemen op de bestelsite, afvinken, afsluiten. Eén bestelling voor zaterdag, zondag en maandag.'],
-    [`${D[0].l} vóór opening`,D[0].chip,'Echte start tellen en verbeteren.'],
-    [`${e.after} vóór opening`,'Over / breuk · Over','Overschot tellen.'],
-    ['Bij weggooien','Over / breuk · Breuk','Breuk invullen, afsluiten.'],
-    ['Doorlopend','Notities','Wat op is en hoe laat, afprijzingen, wat opviel.']];
+  const B='telt voor de bestelling',C='enkel cijfers',flow=[[`Vóór ${D[0].o}`,'tab Plan',two?'Plan nakijken: het doel voor de rayon, zonder klantbestellingen.':'Plan nakijken (met of zonder choco).'],
+    [`${D[0].o} ±14u`,B,`Tellen en bestellen voor ${D[0].l}${two?'':' (voor zaterdag, zondag en maandag)'}. Klantbestellingen invullen, Totaal overnemen op de bestelsite, naam aantikken, afsluiten.`],
+    [`${D[0].l} vóór opening`,two?B:C,'Start tellen: wat er nog staat, zonder de levering van vandaag, ook Carrefour.'],
+    ...(two?[[`${D[1].o} ±14u`,B,`Tellen en bestellen voor ${D[1].l}. De app trekt af wat je tot ${D[0].close} nog verkoopt (${R}% van de dag).`],
+    [`${D[1].l} vóór opening`,C,`Start tellen, zonder de levering. Toont de echte verkoop van ${D[0].l}.`]]:[]),
+    [`${e.after} vóór opening`,C,'Tab Over / breuk: overschot tellen.'],
+    ['Bij weggooien',C,'Tab Over / breuk: breuk invullen. Als alles geteld is: afsluiten.'],
+    ['Doorlopend','notities','Wat op is en hoe laat, afprijzingen (−30% / −50%), wat opviel.']];
   const li=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
   return`<div class="card help"><span class="lbl">Werkwijze ${e.name.toLowerCase()} ${e.year}</span>
+    <p>Open de tab van vandaag en volg de stappen. Elke telling en bestelling staat maar op één plaats.</p>
     <ol class="flow">${flow.map(([w,t,x])=>`<li><b>${w}</b> <span class="tag">${t}</span><br>${x}</li>`).join('')}</ol>
     <p class="tips">Afsluiten ongedaan maken: Heropenen en bevestigen. De bestelde aantallen blijven daarna staan.</p></div>
   <div class="card help"><span class="lbl">Regels</span>${li(two?HELP.regels2:HELP.regels1)}</div>
@@ -464,31 +498,28 @@ function viewNotes(e,s){const ns=Object.entries(s.notes).filter(([,x])=>x).sort(
     <p class="tips">Komt bij dit jaar in de historiek.</p></div>`}
 
 // ================= ACTIES =================
-function setVal(kind,k,v){const s=st(),dk=ui.step;const val=v===''||v==null?null:Math.max(0,Math.round(+v||0));
-  if(kind==='stock'){put(['stock',dk,k],val);if(dk==='d0'&&s.lockedOnce.d0&&!s.startFixed.d0)put(['startFixed','d0'],true);if(dk[0]==='d'&&!s.lock[dk]&&!s.lockedOnce[dk]&&has(s.ord[dk]?.[k])&&!has(s.done[dk]?.[k]))put(['ord',dk,k],null)}
-  else if(kind==='rest')put(['rest',k],val);
-  else if(kind==='over')put(['over',k],val);
-  else if(kind==='breuk')put(['breuk',k],val);
-  else if(kind==='plan')put(['plan',k],val);
-  else if(kind==='restPct')put(['restPct'],val==null?null:Math.min(80,val))}
-function curVal(kind,k){const e=E(),s=st(),dk=ui.step;
-  return kind==='stock'?s.stock[dk][k]:kind==='rest'?s.rest[k]:kind==='over'?s.over[k]:kind==='breuk'?s.breuk[k]
-   :kind==='plan'?planOf(e,s,e.items.find(i=>i.k===k)):restPct(s)}
+const PAD={pre:['stock','pre'],start0:['stock','d0'],tel1:['stock','d1'],rest:['rest'],over:['over'],breuk:['breuk'],plan:['plan']};
+// Een telling wist nooit een zelf ingevuld Totaal: dat blijft staan, "berekend" toont de suggestie ernaast.
+function setVal(kind,k,v){const val=v===''||v==null?null:Math.max(0,Math.round(+v||0));
+  if(kind==='restPct')put(['restPct'],val==null?null:Math.min(80,val));else put([...PAD[kind],k],val)}
+function curVal(kind,k){const e=E(),s=st();return kind==='restPct'?restPct(s):kind==='plan'?planOf(e,s,e.items.find(i=>i.k===k)):mapVan(s,kind)[k]}
 document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||b.disabled||!EVENTS.length)return;const e=E(),s=st(),a=b.dataset.act;
-  if(b.dataset.ev!=null){ui.ev=+b.dataset.ev;ui.step='d0';confirmKey=null;render();scrollTo(0,0);return}
-  if(b.dataset.step){ui.step=b.dataset.step;confirmKey=null;render();scrollTo(0,0);return}
-  if(b.dataset.m1){ui.mode1=b.dataset.m1;render();return}
+  if(b.dataset.ev!=null){ui.ev=+b.dataset.ev;ui.step=stapVoor(E());ui.part=null;confirmKey=null;render();scrollTo(0,0);return}
+  if(b.dataset.step){ui.step=b.dataset.step;ui.part=null;confirmKey=null;render();scrollTo(0,0);return}
+  if(b.dataset.part){ui.part=b.dataset.part;confirmKey=null;render();scrollTo(0,0);return}
   if(b.dataset.rmode){ui.resMode=b.dataset.rmode;render();return}
   if(b.dataset.cmp){const cy=cmpYear(e);ui.cmp[e.id]=Math.max(0,Math.min(cy.ys.length-1,cy.i+ +b.dataset.cmp));render();return}
   if(b.dataset.var){put(['variant'],b.dataset.var);render();return}
   if(b.dataset.d){setVal(b.dataset.kind,b.dataset.k,n(curVal(b.dataset.kind,b.dataset.k))+ +b.dataset.d);render();return}
-  if(b.dataset.tick){const dk=ui.step,k=b.dataset.tick,r=calc(e,s)[+dk[1]][k];
+  if(b.dataset.tick){const dk=nu().dk,k=b.dataset.tick,r=calc(e,s)[+dk[1]][k];
     if(r.done)put(['done',dk,k],null);else{put(['done',dk,k],r.order);if(!has(s.ord[dk][k]))put(['ord',dk,k],r.ray)}
     render();return}
-  if(b.dataset.xtick){const x=s.xo[ui.step][b.dataset.xtick];put(['xo',ui.step,b.dataset.xtick,'done'],has(x.done)&&+x.done===+x.q?null:n(x.q));render();return}
+  if(b.dataset.xtick){const dk=nu().dk,x=s.xo[dk][b.dataset.xtick];put(['xo',dk,b.dataset.xtick,'done'],has(x.done)&&+x.done===+x.q?null:n(x.q));render();return}
   if(!['askreopen','askresetord','askresetplan','delnote','delxo'].includes(a))confirmKey=null;
   switch(a){
    case'lock':sluitAf(b);break;
+   case'startklaar':put(['chk','d'+b.dataset.k,'start'],true);ui.part=null;render();scrollTo(0,0);break;
+   case'startopen':put(['chk','d'+b.dataset.k,'start'],null);ui.part='start';render();break;
    case'askreopen':confirmKey='reopen-'+b.dataset.k;render();break;
    case'reopen':put(['lock',b.dataset.k],null);render();break;
    case'askresetord':confirmKey='resetord';render();break;
@@ -498,8 +529,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
    case'cancel':render();break;
    case'addnote':{const t=$('#note-new').value.trim();if(!t)return;put(['notes','n'+Date.now().toString(36)],{t:new Date().toISOString(),x:t});try{localStorage.removeItem('fb-draft-'+e.id)}catch(_){}render();break}
    case'addxo':{const nm=$('#xon').value.trim(),q=Math.max(1,Math.round(+$('#xoqn').value||1));if(!nm){$('#xon').focus();return}
-     put(['xo',ui.step,'x'+Date.now().toString(36)],{n:nm,q,done:null});render();break}
-   case'delxo':if(confirmKey==='delxo-'+b.dataset.k){put(['xo',ui.step,b.dataset.k],null);confirmKey=null}else confirmKey='delxo-'+b.dataset.k;render();break;
+     put(['xo',nu().dk,'x'+Date.now().toString(36)],{n:nm,q,done:null});render();break}
+   case'delxo':if(confirmKey==='delxo-'+b.dataset.k){put(['xo',nu().dk,b.dataset.k],null);confirmKey=null}else confirmKey='delxo-'+b.dataset.k;render();break;
    case'delnote':if(confirmKey==='deln-'+b.dataset.k){put(['notes',b.dataset.k],null);confirmKey=null}else confirmKey='deln-'+b.dataset.k;render();break}});
 // Eerst de laatste cijfers van de andere telefoon ophalen (max 4 s), dan pas de aantallen vastleggen.
 async function sluitAf(b){const id=E().id,k=b.dataset.k,stap=ui.step;b.disabled=true;b.textContent='Even controleren…';
@@ -508,12 +539,12 @@ async function sluitAf(b){const id=E().id,k=b.dataset.k,stap=ui.step;b.disabled=
   if(k[0]==='d'){const r=calc(e,s)[+k[1]];items(e,s).forEach(i=>{if(!has(s.ord[k][i.k]))put(['ord',k,i.k],r[i.k].ray)})}
   put(['lock',k],new Date().toISOString());put(['lockedOnce',k],true);render();scrollTo(0,0)}
 // cijfers worden al bewaard tijdens het typen; het scherm wordt bijgewerkt bij het verlaten van het veld
-function applyInput(t){const s=st(),dk=ui.step;
+function applyInput(t){const s=st(),dk=nu().dk;
   if(t.dataset.kind){setVal(t.dataset.kind,t.dataset.k,t.value);return true}
   if(t.dataset.klant){const v=t.value===''?null:Math.max(0,Math.round(+t.value||0));put(['klant',dk,t.dataset.klant],v||null);return true}
   if(t.dataset.xoq){put(['xo',dk,t.dataset.xoq,'q'],t.value===''?0:Math.max(0,Math.round(+t.value||0)));return true}
   if(t.dataset.ord){const k=t.dataset.ord,r=calc(E(),s)[+dk[1]][k];
-    if(t.value===''){put(['ord',dk,k],null)}else{const ray=Math.max(0,Math.round(+t.value||0)-r.klant);put(['ord',dk,k],ray===r.base?null:ray)}
+    if(t.value===''){put(['ord',dk,k],null)}else{const ray=Math.max(0,Math.round(+t.value||0)-r.klant);put(['ord',dk,k],ray)}
     return true}
   return false}
 document.addEventListener('change',ev=>{const t=ev.target;if(!t.disabled&&applyInput(t))render()});
@@ -555,14 +586,14 @@ async function haalNu(){const v=wijz;
     flushAll()}
   catch(e){db=false;if(aangemeld===null)aangemeld=undefined;melding('Geen verbinding. Controleer het internet en probeer opnieuw.')}
 }
-window.feestOpen=()=>{zetThema();haal()};
+window.feestOpen=()=>{zetThema();if(kiesVandaag())render();haal()};
 try{const b=JSON.parse(localStorage.getItem('fb-basis')||'null');if(b)start(b);else melding('Laden…')}catch(_){melding('Laden…')}
 status();
 if(window.supabase){sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'bakkerij_auth'}});haal()}
 else{aangemeld=undefined;status();melding('Geen verbinding. Controleer het internet en open dit scherm opnieuw.')}
 addEventListener('online',haal);
 addEventListener('pagehide',flushAll);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushAll();else haal()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushAll();else{if(kiesVandaag())render();haal()}});
 setInterval(()=>{if(zichtbaar()||waiting())haal()},20000);
 </script>
 </body>
